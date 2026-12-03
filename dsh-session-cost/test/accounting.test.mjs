@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dateKey,isPeak,tariffFor,normalizeUsage,compactEvent,foldEvents,summarize,toCSV,parseRates,monthText,dayText,shortDay,dayAxis,addDays,dailyWindow,hostVersion} from '../src/accounting.mjs';
+import {dateKey,isPeak,tariffFor,normalizeUsage,compactEvent,foldEvents,summarize,toCSV,parseRates,monthText,dayText,shortDay,dayAxis,addDays,dailyWindow,hostVersion,pricingStatus,mergeRates,effectiveRates,priceRecord,knownModelRate,DEFAULT_RATES} from '../src/accounting.mjs';
 import {loadLedger} from '../src/loader.mjs';
 const time=Date.parse('2026-11-06T01:00:00Z');
 const usage={inputTokens:1e6,outputTokens:1e6,cacheReadTokens:1e6,cacheWriteTokens:0};
@@ -22,8 +22,10 @@ test('TPS aggregates timed output and cache hit is available per model',()=>{
 test('the account client version follows the running host release',()=>{
   assert.equal(hostVersion({release:{version:'0.2.2-rc.2'}}),'0.2.2-rc.2');
   assert.equal(hostVersion({release:{version:'0.2.2-rc.3'}}),'0.2.2-rc.3');
-  assert.equal(hostVersion(undefined),'0.2.2-rc.3');
-  assert.equal(hostVersion({release:{}}),'0.2.2-rc.3');
+  assert.equal(hostVersion({release:{version:'0.2.2-rc.5'}}),'0.2.2-rc.5');
+  assert.equal(hostVersion({release:{version:'0.2.3-alpha.3'}}),'0.2.3-alpha.3');
+  assert.throws(()=>hostVersion(undefined),/client version/);
+  assert.throws(()=>hostVersion({release:{}}),/client version/);
 });
 test('Shanghai day/month boundaries and peak windows do not depend on device timezone',()=>{
   assert.equal(dateKey(Date.parse('2026-10-31T16:00:00Z')),'2026-11-01');
@@ -103,15 +105,30 @@ test('custom prices persist as validated CNY rates and do not inherit peak disco
   assert.equal(summary.unpriced,0);assert.equal(summary.cost,3.1);
   for(const text of ['null','[]','{"bad":{}}','{"a/b":{"input":-1}}'])assert.throws(()=>parseRates(text));
 });
-test('web search and fetch bill per successful request only',()=>{
-  const call=(seq,callId,name)=>compactEvent(event('tool/call',seq,{callId,name}));
-  const result=(seq,callId,failed=false)=>compactEvent(event('tool/result',seq,{message:{toolCallId:callId,isError:failed}}));
-  const rows=foldEvents([call(1,'a','web_search'),result(2,'a'),call(3,'b','web_search'),result(4,'b',true),call(5,'c','web_fetch'),result(6,'c'),call(7,'d','read')],'s');
-  const summary=summarize(rows);
-  assert.equal(summary.web.requests,2);assert.equal(summary.web.search,1);assert.equal(summary.web.fetch,1);
-  assert.ok(Math.abs(summary.cost-0.01)<1e-12);assert.equal(summary.calls,0);
-  assert.match(toCSV(summary),/search\+fetch/);
-  assert.deepEqual(summary.models,[]);
+test('rc.5 web outcomes preserve successful calls and distinct queries without inferring their provider',()=>{
+  const call=(seq,callId,name,args)=>compactEvent(event('tool/call',seq,{callId,name,arguments:JSON.stringify(args)}));
+  const result=(seq,callId,isError=false)=>compactEvent(event('tool/result',seq,{message:{toolCallId:callId,isError}}));
+  const search=call(1,'a','web_search',{queries:['PRIVATE','PRIVATE','second']});
+  const fetch=call(5,'c','web_fetch',{url:'https://PRIVATE.example'});
+  assert.ok(!JSON.stringify([search,fetch]).includes('PRIVATE'));
+  const summary=summarize(foldEvents([search,result(2,'a'),call(3,'b','web_search',{queries:['failed']}),result(4,'b',true),fetch,result(6,'c'),call(7,'d','web_search',{}),result(8,'d')],'s'));
+  assert.equal(pricingStatus(summary),'unknown');
+  assert.deepEqual(summary.web,{requests:3,search:2,fetch:1,queries:2,unknownBatches:1});
+  assert.equal(summary.cost,0);assert.equal(summary.calls,0);
+  assert.match(toCSV(summary),/"provider-unknown","web_search","2","","","","","","","2","0","2","1"/);
+  assert.match(toCSV(summary),/"provider-unknown","web_fetch","1","","","","","","","1"/);
+});
+test('separate Messages attempts retain only model metadata and never turn limits into usage or request fees',()=>{
+  const aux=seq=>compactEvent(event('web/deepseek-search-llm-request',seq,{endpoint:'SECRET',apiVersion:'v',body:{model:'deepseek-v4-flash',max_tokens:4096,messages:[{content:'SECRET'}],tools:[{max_uses:5}]}}));
+  assert.deepEqual(aux(3).data,{model:'deepseek-v4-flash'});
+  const call=compactEvent(event('tool/call',3,{callId:'a',name:'web_search',arguments:'{"queries":["q1","q2"]}'}));
+  const result=compactEvent(event('tool/result',6,{message:{toolCallId:'a',isError:false}}));
+  const summary=summarize(foldEvents([aux(1),event('session/end-seed',2,{inherited:true}),call,aux(4),aux(4),aux(5),result,sample(7)],'fork'));
+  assert.equal(pricingStatus(summary),'partial');
+  assert.equal(pricingStatus(summarize(foldEvents([sample(7)],'s'))),'complete');
+  assert.equal(summary.invalid,2);assert.equal(summary.calls,3);assert.equal(summary.totalTokens,3e6);
+  assert.equal(summary.web.queries,2);assert.equal(summary.cost,summarize(foldEvents([sample(7)],'s')).cost);
+  assert.ok(!toCSV(summary).includes('SECRET'));
 });
 test('pending and cancelled web calls are not billed before successful settlement',()=>{
   const pending=compactEvent(event('tool/call',1,{callId:'pending',name:'web_search'}));
@@ -137,4 +154,43 @@ test('loader pins history cut and reads every page; failed sessions are disclose
 test('loader never turns a failed connection into an empty successful ledger',async()=>{
   await assert.rejects(loadLedger({list:async()=>({ok:false,error:{message:'offline'}})}),/offline/);
   const controller=new AbortController();controller.abort();await assert.rejects(loadLedger({list:async()=>({ok:true,value:{items:[{sessionId:'s'}]}})},{signal:controller.signal}));
+});
+test('the three GPT relay models are priced from the built-in defaults without a peak discount',()=>{
+  for(const [model,expected] of [
+    ['gpt-6.2-astra',{input:.9792,cacheRead:.049,cacheWrite:1.224,output:4.896}],
+    ['gpt-6.1-terra',{input:.17,cacheRead:.0085,cacheWrite:.2125,output:.85}],
+    ['gpt-6.2-sol',{input:.2448,cacheRead:.0122,cacheWrite:.306,output:1.224}],
+  ]){
+    assert.equal(isPeak(time),true,'the fixture time is inside the DeepSeek peak window');
+    const rows=foldEvents([compactEvent(event('assistant/message',1,{turn:1,step:1,usage:{inputTokens:1e6,cacheReadTokens:0,cacheWriteTokens:0,outputTokens:1e6},message:{source:{provider:'midecode',model}}}))],'s');
+    const rates=mergeRates({});
+    const peak=summarize(rows,{},rates), idle=summarize(rows,{},rates);
+    assert.equal(peak.cost,idle.cost,'a third-party tariff must not take the peak multiplier');
+    assert.ok(Math.abs(peak.cost-(expected.input+expected.output))<1e-9,model);
+    assert.equal(peak.unpriced,0);
+    assert.equal(peak.models[0].provider,'midecode');
+  }
+});
+test('a saved rates string from an older release keeps the new built-in prices and user overrides win',()=>{
+  // The exact string this profile stored before the GPT tariffs shipped.
+  const saved='{"qwen/qwen3.8-flash":{"input":0.8,"cacheRead":0.1,"cacheWrite":0.8,"output":2.7},"minimax/MiniMax-M3.1-Flash":{"input":1,"cacheRead":0.1,"cacheWrite":1,"output":4}}';
+  const rates=effectiveRates(saved);
+  assert.deepEqual(rates['midecode/gpt-6.2-astra'],{input:.9792,cacheRead:.049,cacheWrite:1.224,output:4.896});
+  assert.deepEqual(rates['midecode/gpt-6.2-sol'],{input:.2448,cacheRead:.0122,cacheWrite:.306,output:1.224});
+  assert.equal(rates['qwen/qwen3.8-flash'].input,.8);
+  assert.equal(rates['minimax/MiniMax-M3.1-Flash'].output,4);
+  const overridden=effectiveRates('{"midecode/gpt-6.2-astra":{"input":1,"cacheRead":0,"cacheWrite":1,"output":2}}');
+  assert.equal(overridden['midecode/gpt-6.2-astra'].input,1);
+  assert.equal(overridden['midecode/gpt-6.1-terra'].input,.17);
+  // Clearing custom prices still falls back to the built-in list.
+  assert.deepEqual(effectiveRates('{}'),DEFAULT_RATES);
+  assert.deepEqual(effectiveRates(undefined)['midecode/gpt-6.1-terra'],{input:.17,cacheRead:.0085,cacheWrite:.2125,output:.85});
+});
+test('a renamed relay route uses an exact model-name tariff while unrelated models stay unpriced',()=>{
+  const row=(model,provider='midecode-relay')=>({provider,model,time,invalid:false,tokens:{input:1e6,cacheRead:0,cacheWrite:0,output:1e6}});
+  assert.ok(priceRecord(row('gpt-6.2-sol')));
+  assert.equal(priceRecord(row('gpt-6.2-sol-extended')),null);
+  assert.equal(priceRecord(row('gpt-6.2-sol','deepseek-account')),null);
+  assert.equal(priceRecord(row('other-pro')),null);
+  assert.equal(knownModelRate('GPT-6.1-TERRA').input,.17);
 });

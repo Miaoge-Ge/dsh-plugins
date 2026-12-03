@@ -1,18 +1,19 @@
 # DSH 插件 · DeepSeek Harness Plugins
 
-DeepSeek Harness 的五个插件，一个仓库统一维护。五个插件独立升版：用量计费为 **0.1.0**，主题工坊为 **0.0.8**，Code 模式为 **0.0.4**，每日待办为 **0.0.1**，试验区为 **0.0.1**。
+DeepSeek Harness 的六个插件，一个仓库统一维护。用量计费为 **0.2.0**，主题工坊为 **0.1.0**，Code 模式为 **0.0.6**，每日待办为 **0.0.1**，试验区为 **0.0.3**，DSH 版本为 **0.1.1**。
 
 | 插件 | 目录 | 功能 |
 | --- | --- | --- |
-| 用量计费 | [dsh-session-cost](./dsh-session-cost) | 范围化消费主数字、账户余额、逐模型可展开明细、分时/每日趋势、输入框计费浮层、CSV、自定义单价 |
-| 主题工坊 | [dsh-theme-atelier](./dsh-theme-atelier) | 十套明暗配色 + DSH 原生、当前方案预览、原生明暗同步与持久化 |
+| 用量计费 | [dsh-session-cost](./dsh-session-cost) | 按账期看花费、构成与趋势，分开查看模型明细、账户余额和单价 |
+| 主题工坊 | [dsh-theme-atelier](./dsh-theme-atelier) | DSH 原生与十套明暗主题，浏览工作区预览后应用 |
 | Code 模式 | [dsh-code-mode-preset](./dsh-code-mode-preset) | 直接实施、Git 纪律与工作树、持久终端、先读后写保护、运行项目检查的编码预设 |
 | 每日待办 | [dsh-todo-widget](./dsh-todo-widget) | 侧边栏整页按天记待办、输入框下方进度快捷条、完成时间、到点与收尾提醒 |
 | 试验区 | [dsh-scratch-lab](./dsh-scratch-lab) | 自动准备 `~/.dsh/lab` 工作区，侧栏整页输入名字即可新建并打开临时 Demo 会话 |
+| DSH 版本 | [dsh-version-updater](./dsh-version-updater) | 检查官方最新版本与桌面渠道版本，Windows 上下载并校验官方安装包；不会自动安装 |
 
 ## 安装
 
-需要 Node.js 20+、npm，以及已安装的 DeepSeek Harness。五个插件声明的兼容下限是 Harness **0.2.2-rc.2**（`engines.dsh`），当前在 **0.2.2-rc.3** 上验证：插件依赖的主机包、客户端插槽、主题令牌与标准工具目录在 rc.3 都没有变化，客户端包只新增了本仓库未使用的 `workspace.picker` 工厂。
+需要 Node.js 20+、npm，以及已安装的 DeepSeek Harness。当前适配目标是 Windows Desktop **0.2.3-alpha.3**。查最新预发布版请看 [GitHub Releases](https://github.com/deepseek-ai/deepseek-harness/releases) 和 [npm 版本标签](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)。桌面的 [stable](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml) 和 [nightly](https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml) 清单只反映对应渠道向该客户端投递的版本。
 
 ```powershell
 git clone https://github.com/Miaoge-Ge/dsh-plugins.git
@@ -22,7 +23,7 @@ npm.cmd run check
 .\scripts\install.ps1
 ```
 
-安装脚本将五个插件链接到当前源码目录。完全退出并重新打开 Harness 后生效。不要移动或删除源码目录；迁移后重新执行安装脚本即可更新引用。Web 配置可使用 `.\scripts\install.ps1 -Profile web`。
+安装脚本将六个插件链接到当前源码目录。在 Desktop 会话中运行时，脚本会优先使用应用自带的 CLI。在外部 PowerShell 中使用桌面 CLI，或到桌面应用的「插件 → 添加插件」依次选择六个插件目录。完全退出并重新打开 Harness 后会加载本地修改。源码目录迁移后，重新执行安装脚本以更新引用。Web 配置可使用 `./scripts/install.ps1 -Profile web`。
 
 也可只安装其中一个插件：
 
@@ -30,17 +31,17 @@ npm.cmd run check
 dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-todo-widget"
 ```
 
-**使用入口**：账号菜单 → 设置 →「用量计费」「主题工坊」；新建会话的 Agent 预设中选择「Code 模式」；「每日待办」在侧边栏打开整页，输入框下方还有一条进度快捷条；「试验区」在侧边栏打开整页，输入名字即可新建临时 Demo 会话。计费工具也提供输入框下方入口。
+**使用入口**：账号菜单 → 设置 →「用量计费」「主题工坊」「DSH 版本」；新建会话的 Agent 预设中选择「Code 模式」；「每日待办」在侧边栏打开整页，输入框下方还有一条进度快捷条；「试验区」在侧边栏打开整页，输入名字即可新建临时 Demo 会话。计费工具也提供输入框下方入口；也可以在输入框执行 `/dsh-version` 检查官方更新。
 
 ## 开发与打包
 
 仓库根目录统一管理 npm workspaces 与锁文件，不包含嵌套 Git 仓库。
 
 ```powershell
-npm.cmd run build         # 构建四个客户端插件
-npm.cmd test              # 运行计量、余额、主题、待办与试验区测试
+npm.cmd run build         # 构建五个客户端插件
+npm.cmd test              # 运行计量、余额、主题、待办、试验区与版本更新测试
 npm.cmd run check         # 元数据/YAML 校验、构建、语法检查与测试
-npm.cmd run pack:plugins  # 在 dist/ 生成五个插件包
+npm.cmd run pack:plugins  # 在 dist/ 生成六个插件包
 ```
 
 `client.js`、`catalog.js` 是构建产物，修改对应 `src/` 后重新构建。修改后需重新加载 Harness。仓库的 `private: true` 仅防止误发布到 npm；GitHub 仓库是公开的。
@@ -70,23 +71,26 @@ POSIX 使用 `./scripts/install-skills.sh [--project] [--force]`。默认跳过�
 
 ## 计费与隐私
 
-消费为日志用量乘以价格快照的**估算**，以官方账单为准。默认识别 DeepSeek 模型；其他厂商单价可自行配置。网页检索仅统计成功结算的内置调用。无法读取的会话和缺失的价格会显示提示。
+消费为日志用量乘以价格快照的**估算**，以官方账单为准。默认识别 DeepSeek 模型，并内置本机使用的 gpt-6.2-astra、gpt-6.1-terra、gpt-6.2-sol 单价；其他厂商单价可自行配置。日志未记录网页请求的实际提供方或 token 用量时，面板提示计价信息不足，费用合计只含可计价部分。无法读取的会话和缺失的价格会显示提示。
 
-余额属于当前登录的 Harness 账户，通过原生已鉴权接口读取，插件不读取或传输 API Key。源码仓库不包含个人账单、会话、凭据、日志或机器配置。费用算法与具体限制见[计费插件说明](./dsh-session-cost/README.md)。
+余额分两类：账户余额通过原生已鉴权接口读取；厂商余额由 Host 用环境变量或凭据服务里的 API Key 直接查询官方接口（如 `https://api.deepseek.com/user/balance`），也可配置自定义余额接口。密钥只在本机使用，不写入界面或日志。源码仓库不包含个人账单、会话、凭据、日志或机器配置。费用算法与具体限制见[计费插件说明](./dsh-session-cost/README.md)。
 
 「每日待办」的待办只保存在本机浏览器存储（按天、最多 400 天），不读取会话、不写入配置、不上传网络；清除站点数据会同时清除待办。
 
 「试验区」只读写本机 `~/.dsh/lab` 和 DSH 的工作区/Session 元数据，不联网、不读取凭据；Demo 文件留在 `~/.dsh/lab`，不自动清理。
 
+「DSH 版本」会读取 npm registry、GitHub Releases 与官方桌面更新清单，仅在你点击“下载并校验安装包”时从官方地址下载；安装包必须通过 Authenticode 签名与发布者校验才会标记为可用，插件从不运行安装程序。
+
 ## 仓库结构
 
 ```text
 dsh-plugins/
-├── dsh-session-cost/       # 用量计费 0.1.0
-├── dsh-theme-atelier/      # 主题工坊 0.0.8
-├── dsh-code-mode-preset/   # Code 模式 0.0.4
+├── dsh-session-cost/       # 用量计费 0.2.0
+├── dsh-theme-atelier/      # 主题工坊 0.1.0
+├── dsh-code-mode-preset/   # Code 模式 0.0.6
 ├── dsh-todo-widget/        # 每日待办 0.0.1
-├── dsh-scratch-lab/        # 试验区 0.0.1
+├── dsh-scratch-lab/        # 试验区 0.0.3
+├── dsh-version-updater/    # DSH 版本 0.1.1
 ├── skills/                 # 可选 Agent Skills（非插件）
 ├── scripts/                # 插件与技能的安装、校验与打包
 ├── package.json

@@ -13,12 +13,12 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-code-mode-preset"
 - **编码人格**：先勘察仓库（`AGENTS.md`、锁文件、构建与测试命令），再动手；复用既有函数与命名，改动只覆盖请求范围。
 - **Git 纪律**：动手前看 `git status` 与 `git diff`，不擅自 commit、amend、push、改历史或动 `.git`；用户要求提交时只暂存本次改动的路径，按仓库最近的 `git log` 风格写提交信息，并报告仍留在工作区的改动。
 - **验证要求**：改完按「类型/编译 → 覆盖改动的测试 → lint → 更宽的套件」向外推进，渲染类改动要看实际输出；汇报每条命令与结果，并说明哪些没能验证。
-- **Git 工作树**：`create_worktree` 从本地提交新建隔离工作树并把会话目录切进去，`working_directory` 可切回；分支与目录会保留供复查。
+- **Git 工作树**：alpha.3 的 `enter_worktree` 可进入已有的具名工作树，省略名称会创建新工作树。`exit_worktree` 返回来源目录。较早宿主提供 `create_worktree` 时使用该工具。归档会话时，宿主可以清理符合条件的干净工作树，分支仍保留。
 - **持久终端**：`terminal_open`、`terminal_send`、`terminal_read`、`terminal_signal`、`terminal_close`、`terminal_list`，Windows 使用 pwsh、POSIX 使用 bash，适合 REPL、交互式调试器和后台 dev server；收尾时关闭自己开的会话。
 - **先读后写保护**：`edit` 需要本会话先读过，`write` 不能覆盖没读过的文件，基于过期读取的写入会被拒绝（`FS_NOT_OBSERVED` / `FS_STALE_VERSION`），而不是覆盖别人刚改的内容。保护覆盖 `read`、`write`、`edit` 三个文件系统工具；本预设不挂载删除工具。
 - **计划模式**：仍然挂载但默认关闭，需要时可以切换。
-- **技能**：挂载 `skill-filesystem` 与 `tool-skill`，自动发现项目 `.dsh/skills`、`.agents/skills` 以及用户 `~/.dsh/skills`、`~/.agents/skills`。用户级或项目级技能无需修改预设即可在 Code 模式会话中使用；这些技能由环境提供，不由本预设打包。
-- **标准目录对齐**：跟随 DSH 标准预设，挂载原生 Office 工具 `tool-office`，并按内置默认关闭 `interrupt_agent`（`tool-subagent-control` 的 `interrupt: false`）；委派消息、等待与列举仍可用。0.2.2-rc.3 的标准预设与 rc.2 相同，工具行无需调整。
+- **技能**：沿用 rc.5 标准预设，从 Harness 自带的 `@deepseek-ai/dsh-agent-preset/skills` 加载 `dsh-doc` 等内置技能。`skill-filesystem` 也会发现项目 `.dsh/skills`、`.agents/skills` 以及用户 `~/.dsh/skills`、`~/.agents/skills`。
+- **标准工具**：提供 Cordis 接口检查、文档渲染、转换和重算。alpha.3 通过 `tool-document` 注册 `document_*`，旧宿主通过 `tool-office` 注册 `office_*`。Code 模式保留 `edit`、`write` 的先读后写流程，显式关闭 `apply_patch`。网页搜索沿用 Host 的提供方设置。
 
 ## 先读后写保护的作用范围
 
@@ -35,7 +35,7 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-code-mode-preset"
 
 ## 依赖
 
-需要 DeepSeek Harness 0.2.2-rc.2 或更高版本（当前在 0.2.2-rc.3 上验证；`engines.dsh` 为下限），主要配置位于 `cordis.patch.yml`。`tool-office` 依赖 rc.2 起随 Harness 提供的 Office 工具；Git 工作树需要本机 `git`；持久终端在 Windows 需要 pwsh、在 POSIX 需要 bash。`@deepseek-ai/dsh-experimental-worktree` 与 `@deepseek-ai/dsh-experimental-tool-worktree` 属于 Harness 的实验性包，随 Harness 一起提供。
+需要 DeepSeek Harness 0.2.2-rc.2 或更高版本。已用 0.2.2-rc.5 和 0.2.3-alpha.3 两个 Windows Desktop 发布包的 Cordis 求值器检查所有启用的工具行、文档工具选择和内置技能路径。Git 工作树需要本机 `git`，持久终端在 Windows 需要 pwsh，在 POSIX 需要 bash。
 
 ## 开发
 
@@ -47,6 +47,6 @@ npm.cmd run check --workspace dsh-code-mode-preset
 
 测试会校验补丁能否解析、行 id 是否唯一、先读后写保护是否按 id 覆盖而不是重复插入、终端与工作树分组是否保留隔离、平台切换表达式是否存在，以及人格是否守住 Git 纪律、收尾纪律与字数预算。
 
-这是 DSH 插件合集中的 Code 模式预设，独立升版，当前为 0.0.4。授权见同目录的 [LICENSE](./LICENSE)。
+这是 DSH 插件合集中的 Code 模式预设，独立升版，当前为 0.0.6。授权见同目录的 [LICENSE](./LICENSE)。
 
 卸载：`dsh plugin --profile desktop remove @local/dsh-code-mode-preset`。

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import vm from 'node:vm';
-import { themes } from '../catalog.js';
 import { compileTheme, validateTheme, contrast, mountLayer } from '../src/tokens.mjs';
+
+const themeRoot = new URL('../themes/', import.meta.url);
+const themeFiles = (await readdir(themeRoot)).filter(name => name.endsWith('.json')).sort();
+const themes = await Promise.all(themeFiles.map(async name => JSON.parse(await readFile(new URL(name, themeRoot), 'utf8'))));
 
 test('all palettes keep text, secondary text, links and buttons readable', () => {
   assert.equal(new Set(themes.map(t => t.id)).size, themes.length);
@@ -146,6 +149,26 @@ test('client factory is side-effect free, uses host React, and declares required
   assert.equal(typeof client.apply, 'function');
 });
 
+test('the settings seat uses the standard theme selector when supplied, with an rc fallback', async () => {
+  let descriptor, seat;
+  vm.runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {window:{__ModuleLoader__:{load(d){descriptor=d;}}}});
+  const theme = {active:{colorScheme:'dark'}, preference:'system'};
+  let legacyReads = 0;
+  const react = {createElement:(type, props, ...children)=>({type,props,children}), useState:v=>[v,()=>{}], useSyncExternalStore:(_s,get)=>get()};
+  descriptor.factory(()=>react).apply({
+    theme:{getTheme:()=>{legacyReads++;return theme;}}, configForms:{get:()=>({getSnapshot:()=>({status:'ready',value:{}})})},
+    effect(){}, slots:{inject:(_name, register)=>register(),register:(options, component)=>{if(options.name==='settings.section')seat={options,component};}},
+  });
+  const injected=seat.options.inject();
+  assert.ok(!Object.hasOwn(injected,'useTheme'));
+  let standardReads=0;
+  seat.component({...injected,t:key=>key,useTheme:select=>{standardReads++;return select(theme);}});
+  assert.equal(standardReads,1);
+  assert.equal(legacyReads,0);
+  seat.component({...injected,t:key=>key});
+  assert.equal(legacyReads,1);
+});
+
 test('metadata, translated UI and distributable entry points are complete', async () => {
   const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
   const zh = JSON.parse(await read('locale/zh.json')), en = JSON.parse(await read('locale/en.json'));
@@ -161,13 +184,10 @@ test('metadata, translated UI and distributable entry points are complete', asyn
 });
 
 
-test('new design languages apply distinct details only when enabled', () => {
-  const ids = ['moss', 'lavender', 'rose', 'amber'];
-  const designs = ids.map(id => themes.find(theme => theme.id === id));
-  assert.ok(designs.every(Boolean));
-  assert.equal(new Set(designs.map(theme => theme.design)).size, ids.length);
-  assert.equal(new Set(designs.map(theme => theme.radii.join(','))).size, ids.length);
-  for (const theme of designs) {
+test('each family has distinct shape and elevation when details are enabled', () => {
+  assert.deepEqual(themes.map(theme => theme.id), ['obsidian', 'paper', 'aurora', 'celadon', 'bauhaus', 'terminal', 'moss', 'lavender', 'rose', 'amber']);
+  assert.equal(new Set(themes.map(theme => theme.radii.join(','))).size, themes.length);
+  for (const theme of themes) {
     const full = compileTheme(theme), paletteOnly = compileTheme(theme, false);
     for (const mode of ['light', 'dark']) {
       assert.notEqual(full['--dsw-specific-sidebar-fill'][mode], paletteOnly['--dsw-specific-sidebar-fill'][mode]);
@@ -179,7 +199,41 @@ test('new design languages apply distinct details only when enabled', () => {
       }
       assert.equal(paletteOnly['--dsw-font-markdown-h1-font-weight'], undefined);
       assert.equal(paletteOnly['--dsw-shadow-lv3'], undefined);
-      assert.ok(full['--dsw-shadow-lv3'][mode]);
+      assert.notEqual(full['--dsw-shadow-lv1'][mode], full['--dsw-shadow-lv3'][mode]);
+    }
+  }
+});
+
+// A translucent interaction fill must be tested after compositing over its actual surface.
+function over(fill, surface) {
+  const alpha = parseInt(fill.slice(7), 16) / 255;
+  return '#' + [1, 3, 5].map(index => {
+    const foreground = parseInt(fill.slice(index, index + 2), 16);
+    const background = parseInt(surface.slice(index, index + 2), 16);
+    return Math.round(background + (foreground - background) * alpha).toString(16).padStart(2, '0');
+  }).join('');
+}
+
+test('text hierarchy and accent remain legible across rendered interaction states', () => {
+  for (const theme of themes) {
+    for (const signature of [false, true]) {
+      const tokens = compileTheme(theme, signature);
+      for (const mode of ['light', 'dark']) {
+        const color = name => tokens[`--dsw-${name}`][mode];
+        const ink = ['alias-label-primary', 'alias-label-secondary', 'alias-label-caption', 'alias-link'].map(color);
+        assert.equal(new Set(ink.slice(0, 3)).size, 3);
+        for (const surface of ['specific-sidebar-fill', 'alias-card-fill', 'specific-input-major']) {
+          const base = color(surface);
+          for (const state of ['alias-interactive-bg-hover', 'specific-sidebar-nav-item-active', 'alias-interactive-bg-active']) {
+            const background = over(color(state), base);
+            for (const text of ink) assert.ok(contrast(text, background) >= 4.5, `${theme.id}/${mode}: ${text} on ${state}/${surface}`);
+          }
+        }
+        for (const surface of ['alias-markdown-code-block-banner', 'alias-card-fill-hover', 'alias-button-ghost-active-hover']) {
+          for (const text of ink) assert.ok(contrast(text, color(surface)) >= 4.5, `${theme.id}/${mode}: ${text} on ${surface}`);
+        }
+        assert.ok(contrast(color('alias-label-on-color'), color('alias-button-primary-hover')) >= 4.5);
+      }
     }
   }
 });

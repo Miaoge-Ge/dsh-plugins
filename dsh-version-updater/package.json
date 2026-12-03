@@ -1,0 +1,63 @@
+{
+  "name": "@local/dsh-version-updater",
+  "version": "0.1.4",
+  "description": "Check the official DeepSeek Harness release, show channel versions and release notes, and on Windows download and verify the official installer before telling the user to quit DSH and run it.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.2.3-alpha.3"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale",
+    "docs",
+    "src",
+    "scripts",
+    "test",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node scripts/build.mjs && node --check client.js && node --check index.js && node --check src/version.mjs && node --check src/service.mjs && node --check src/platform.mjs && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Miaoge-Ge/dsh-plugins.git",
+    "directory": "dsh-version-updater"
+  },
+  "homepage": "https://github.com/Miaoge-Ge/dsh-plugins/tree/main/dsh-version-updater#readme",
+  "bugs": {
+    "url": "https://github.com/Miaoge-Ge/dsh-plugins/issues"
+  }
+}

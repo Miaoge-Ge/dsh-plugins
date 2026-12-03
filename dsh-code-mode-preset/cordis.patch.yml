@@ -68,12 +68,13 @@
                 `.gitattributes`, and the diff: skip build output, caches,
                 vendored dependencies, generated bundles, large binaries, and
                 anything that looks like a credential or secret, and preserve
-                the project's line-ending policy. Use `create_worktree` when the
-                task should not disturb the current checkout: it creates an
-                isolated Git worktree, switches this session into it, and leaves
-                the branch and directory behind for review; return with
-                `working_directory`. When you finish, report which files remain
-                uncommitted.
+                the project's line-ending policy. Use the mounted worktree tool
+                when the task should not disturb the current checkout. With
+                `enter_worktree`, omit the name to create a fresh worktree, or
+                enter an existing named one when requested. Inspect the result
+                and return with `exit_worktree`. On hosts offering only
+                `create_worktree`, use it and return with `working_directory`.
+                When you finish, report which files remain uncommitted.
 
                 Change hygiene. Keep the diff scoped to the request: no drive-by
                 reformatting, renaming, or comment rewrites, and no new
@@ -192,6 +193,15 @@
             name: '@deepseek-ai/dsh-tool-schedule'
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                # Linked bundles can live outside the Host's node_modules tree.
+                - !!js >-
+                  process.getBuiltinModule('node:path').join(
+                    process.getBuiltinModule('node:path').dirname(
+                      process.getBuiltinModule('node:module').createRequire(ctx.get('profileContext')?.installAnchor ?? baseUrl)
+                        .resolve('@deepseek-ai/dsh-agent-preset/package.json')
+                    ), 'skills')
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: command-goal
@@ -275,10 +285,21 @@
             config:
               fetch: true
               searchTimeoutMs: 60000
+          - id: tool-cordis
+            name: '@deepseek-ai/dsh-tool-cordis'
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+          # Select the document tools shipped by this Web/Desktop installation.
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+            disabled: !!js >-
+              !process.getBuiltinModule('node:module').createRequire(ctx.get('profileContext')?.installAnchor ?? baseUrl)
+                ('@deepseek-ai/dsh-web-app/package.json').dependencies['@deepseek-ai/dsh-tool-document']
           - id: tool-office
             name: '@deepseek-ai/dsh-tool-office'
+            disabled: !!js >-
+              !!process.getBuiltinModule('node:module').createRequire(ctx.get('profileContext')?.installAnchor ?? baseUrl)
+                ('@deepseek-ai/dsh-web-app/package.json').dependencies['@deepseek-ai/dsh-tool-document']
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"

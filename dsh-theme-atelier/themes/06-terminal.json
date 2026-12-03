@@ -6,37 +6,37 @@
   },
   "design": "terminal",
   "radii": [
+    1,
     2,
     4,
     6,
     8,
-    10,
-    12
+    10
   ],
   "light": {
-    "bg": "#fafafa",
-    "sidebar": "#eaeaeb",
-    "surface": "#ffffff",
-    "raised": "#ffffff",
-    "text": "#383a42",
-    "muted": "#636670",
-    "accent": "#2f61c9",
+    "bg": "#edf0f0",
+    "sidebar": "#dce1e0",
+    "surface": "#f7f9f8",
+    "raised": "#fcfdfc",
+    "text": "#252d33",
+    "muted": "#48555d",
+    "accent": "#354788",
     "onAccent": "#ffffff",
-    "line": "#dbdbdc",
-    "soft": "#f0f0f1",
-    "code": "#f4f4f5"
+    "line": "#b7c1c1",
+    "soft": "#dce2ef",
+    "code": "#dbe4e3"
   },
   "dark": {
-    "bg": "#282c34",
-    "sidebar": "#21252b",
-    "surface": "#2f343d",
-    "raised": "#383e4a",
-    "text": "#abb2bf",
-    "muted": "#a6aebb",
-    "accent": "#61afef",
-    "onAccent": "#1e2227",
-    "line": "#4a5160",
-    "soft": "#353b45",
-    "code": "#21252b"
+    "bg": "#1b2225",
+    "sidebar": "#141c1f",
+    "surface": "#252e32",
+    "raised": "#313b40",
+    "text": "#e4eeeb",
+    "muted": "#b1c4bf",
+    "accent": "#b0bbff",
+    "onAccent": "#1c243d",
+    "line": "#465155",
+    "soft": "#353d50",
+    "code": "#111a1d"
   }
 }

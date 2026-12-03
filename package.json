@@ -2,14 +2,15 @@
   "name": "dsh-plugins",
   "version": "0.0.2",
   "private": true,
-  "description": "DeepSeek Harness 插件合集：用量计费、主题工坊、Code 模式、每日待办、试验区",
+  "description": "DeepSeek Harness 插件合集：用量计费、主题工坊、Code 模式、每日待办、试验区、DSH 版本更新",
   "type": "module",
   "workspaces": [
     "dsh-session-cost",
     "dsh-theme-atelier",
     "dsh-code-mode-preset",
     "dsh-todo-widget",
-    "dsh-scratch-lab"
+    "dsh-scratch-lab",
+    "dsh-version-updater"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",

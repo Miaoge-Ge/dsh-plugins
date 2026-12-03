@@ -18,6 +18,12 @@ window.__ModuleLoader__.load({
       return n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
     };
     const money=n=>Number.isFinite(n)?'\u00a5'+amount(n):DASH;
+    const knownCost=s=>pricingStatus(s)==='unknown'?null:s.cost;
+    function costLabel(summary,value=summary.cost) {
+      const status=pricingStatus(summary);
+      if(status==='unknown')return '待核对';
+      return status==='partial'?`已计价 ${money(value)}`:money(value);
+    }
     const compact=n=>Number.isFinite(n)?new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n):DASH;
     const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':DASH;
     const cacheHit=summary=>summary&&summary.input+summary.cacheRead+summary.cacheWrite>0?pct(summary.cacheRate):DASH;
@@ -39,21 +45,24 @@ window.__ModuleLoader__.load({
     //#endregion
 
     //#region ledger
-    function createLedger(remote) {
+    function createLedger(remote,fetchIndex) {
       let state={records:[],failures:[],sessions:0,updatedAt:0,rates:{},status:'idle',progress:null,error:undefined};
-      let active, busy=false, controller, timer, soon, trailing=false;
+      let active, busy=false, controller, timer, soon, trailing=false, disposed=false;
+      let lastStarted=0;
       const listeners=new Set(), cache=new Map(), summaries=new Map();
       const publish=(patch,resetSummaries=true)=>{
         state={...state,...patch};
         if(resetSummaries)summaries.clear();
         for(const fn of listeners)fn();
       };
-      const refresh=()=>{
+      const refresh=(options={})=>{
+        if(disposed)return;
         if(active)return active;
         if(soon){clearTimeout(soon);soon=undefined;}
         trailing=false;
         controller=new AbortController();
         busy=true;
+        lastStarted=Date.now();
         // Status-only update: records and rates are unchanged, so keep the
         // folded summaries and let the panel render at once.
         publish({status:'loading',error:undefined,progress:null},false);
@@ -66,9 +75,22 @@ window.__ModuleLoader__.load({
           reportedAt=now;
           publish({progress:{done,total}},false);
         };
-        active=loadLedger(remote,{cache,signal:controller.signal,progress:report})
-          .then(result=>publish({...result,status:'ready',progress:null}))
-          .catch(error=>{if(!controller.signal.aborted)publish({status:'error',error:error.message,progress:null});})
+        const {signal}=controller;
+        const forceVerify=options.forceVerify===true;
+        const readSessions=()=>loadLedger(remote,{cache,signal,progress:report,forceVerify});
+        active=readLedgerSnapshot(fetchIndex,readSessions,{signal,forceVerify})
+          .then(result=>{
+            if(disposed)return;
+            const same=result.records.length===state.records.length&&result.records.every((row,index)=>row===state.records[index]);
+            publish({...result,records:same?state.records:result.records,status:'ready',progress:null},!same);
+          })
+          .catch(error=>{
+            if(signal.aborted||disposed)return;
+            // A connection may lose access between refreshes. Discard its last
+            // totals until a new authorized snapshot has been delivered.
+            cache.clear();
+            publish({status:'error',error:error.message,progress:null,records:[],failures:[],sessions:0,updatedAt:0,stats:null});
+          })
           .finally(()=>{
             busy=false;active=undefined;
             // Tokens that arrived during the scan are not in its snapshot; run
@@ -80,12 +102,15 @@ window.__ModuleLoader__.load({
       // Streaming tokens arrive far faster than a full ledger read; coalesce
       // them into one trailing refresh instead of starting a scan per chunk.
       const refreshSoon=(delay=1500)=>{
+        if(disposed||document.visibilityState==='hidden')return;
         if(busy){trailing=true;return;}
         if(soon)return;
-        soon=setTimeout(()=>{soon=undefined;void refresh();},delay);
+        // A streaming turn may update its token projection many times a second.
+        const wait=Math.max(delay,15000-(Date.now()-lastStarted));
+        soon=setTimeout(()=>{soon=undefined;if(listeners.size&&document.visibilityState!=='hidden')void refresh();},wait);
       };
-      const tick=()=>{if(document.visibilityState!=='hidden')void refresh();};
-      const onVisible=()=>{if(document.visibilityState==='visible')void refresh();};
+      const tick=()=>{if(document.visibilityState!=='hidden'&&Date.now()-state.updatedAt>=60000)void refresh();};
+      const onVisible=()=>{if(document.visibilityState==='visible'&&Date.now()-state.updatedAt>=15000)void refresh();};
       return {
         setRates:rates=>publish({rates}),
         // One folded summary per filter, reused across the hero, chart, table and
@@ -107,6 +132,7 @@ window.__ModuleLoader__.load({
         getSnapshot:()=>state,
         refresh,refreshSoon,
         dispose(){
+          disposed=true;
           controller?.abort();
           trailing=false;
           if(soon)clearTimeout(soon);
@@ -116,13 +142,12 @@ window.__ModuleLoader__.load({
         },
       };
     }
-    function useLedger(ledger,maxAge=0) {
+    function useLedger(ledger,maxAge=60000) {
       const state=React.useSyncExternalStore(ledger.subscribe,ledger.getSnapshot,ledger.getSnapshot);
-      // Opening the full panel is an explicit request for current numbers; the
-      // small popover accepts a few seconds of cache instead of rescanning.
+      // Reopening a recently visited page shares its accepted ledger snapshot.
       React.useEffect(()=>{
         const updatedAt=ledger.getSnapshot().updatedAt;
-        if(!updatedAt||maxAge===0||Date.now()-updatedAt>maxAge)void ledger.refresh();
+        if(!updatedAt||Date.now()-updatedAt>maxAge)void ledger.refresh();
       },[ledger,maxAge]);
       return state;
     }
@@ -166,14 +191,14 @@ window.__ModuleLoader__.load({
       const max=Math.max(peak.cost,.000001);
       const axisEvery=kind==='hour'?6:Math.max(1,Math.ceil(points.length/6));
       const caption=peak.cost>0
-        ? `${truncated?'\u6700\u8fd1 60 \u5929 \u00b7 ':''}\u5cf0\u503c ${kind==='hour'?`${pad(peak.slot)}:00`:shortDay(peak.key)} \u00b7 ${money(peak.cost)}`
-        : '\u6682\u65e0\u6d88\u8d39';
+        ? `${truncated?'最近 60 天 / ':''}峰值 ${kind==='hour'?`${pad(peak.slot)}:00`:shortDay(peak.key)}　${peak.label}`
+        : '暂无已计价消费';
       return h('div',{className:'dsc-trend'},
         h('div',{className:'dsc-trend-head'},
           h('h2',null,kind==='hour'?'\u5206\u65f6\u6d88\u8d39':'\u6bcf\u65e5\u6d88\u8d39'),
           h('p',null,caption)),
         h('div',{className:'dsc-chart',role:'img','aria-label':kind==='hour'?'\u5206\u65f6\u6d88\u8d39\u56fe':'\u6bcf\u65e5\u6d88\u8d39\u56fe'},points.map(point=>
-          h('div',{className:'dsc-col'+(point.now?' is-now':''),key:point.key,title:`${point.title} \u00b7 ${money(point.cost)} \u00b7 ${count(point.tokens)} tokens \u00b7 ${count(point.calls)} \u6b21`},
+          h('div',{className:'dsc-col'+(point.now?' is-now':''),key:point.key,title:`${point.title} · ${point.label} · ${count(point.tokens)} tokens · ${count(point.calls)} 次`},
             h('i',{style:{height:`${point.cost?Math.max(2,point.cost/max*100):0}%`}})))),
         h('div',{className:'dsc-axis','aria-hidden':'true'},points.map((point,index)=>
           h('span',{key:point.key},index%axisEvery===0?point.axis:'\u00a0'))),
@@ -183,14 +208,18 @@ window.__ModuleLoader__.load({
             h('thead',null,h('tr',null,['\u65f6\u6bb5','\u6d88\u8d39','Tokens','\u8c03\u7528'].map(key=>h('th',{key},key)))),
             h('tbody',null,points.map(point=>h('tr',{key:point.key},
               h('td',null,kind==='hour'?`${pad(point.slot)}:00`:point.key),
-              h('td',null,money(point.cost)),
+               h('td',null,point.label),
               h('td',null,count(point.tokens)),
               h('td',null,count(point.calls)))))))));
     }
 
     // A small anchored surface, never a full-screen modal. It portals to the
     // body because the docked composer clips fixed descendants.
-    function Popover({id,anchorRef,label,onClose,children}) {
+    function Popover({id,anchorRef,label,onClose,children,useDocumentPortal,useDocumentViewport}) {
+      const Portal=useDocumentPortal?.();
+      const viewport=useDocumentViewport?.();
+      const page=anchorRef.current?.ownerDocument ?? document;
+      const view=page.defaultView ?? window;
       const panel=React.useRef(null);
       const focused=React.useRef(false);
       const skipRestore=React.useRef(false);
@@ -201,27 +230,29 @@ window.__ModuleLoader__.load({
         const place=()=>{
           const rect=anchorRef.current?.getBoundingClientRect();
           if(!rect)return;
-          const width=Math.min(340,window.innerWidth-24);
-          const left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));
+          const viewportWidth=viewport?.width ?? view.innerWidth;
+          const viewportHeight=viewport?.height ?? view.innerHeight;
+          const width=Math.min(340,viewportWidth-24);
+          const left=Math.max(12,Math.min(rect.left,viewportWidth-width-12));
           const above=rect.top-12;
           const next=above>=220
-            ?{left,width,bottom:window.innerHeight-rect.top+8,maxHeight:Math.max(200,above-8)}
-            :{left,width,top:rect.bottom+8,maxHeight:Math.max(200,window.innerHeight-rect.bottom-20)};
+            ?{left,width,bottom:viewportHeight-rect.top+8,maxHeight:Math.max(200,above-8)}
+            :{left,width,top:rect.bottom+8,maxHeight:Math.max(200,viewportHeight-rect.bottom-20)};
           setPosition(current=>current&&['left','width','bottom','top','maxHeight'].every(key=>current[key]===next[key])?current:next);
         };
         place();
-        window.addEventListener('resize',place);
-        window.addEventListener('scroll',place,true);
-        const observer=typeof ResizeObserver==='function'?new ResizeObserver(place):null;
+        view.addEventListener('resize',place);
+        view.addEventListener('scroll',place,true);
+        const observer=view.ResizeObserver?new view.ResizeObserver(place):null;
         if(observer&&anchorRef.current)observer.observe(anchorRef.current);
         return ()=>{
-          window.removeEventListener('resize',place);
-          window.removeEventListener('scroll',place,true);
+          view.removeEventListener('resize',place);
+          view.removeEventListener('scroll',place,true);
           observer?.disconnect();
         };
-      },[anchorRef]);
+      },[anchorRef,view,viewport]);
       React.useEffect(()=>{
-        const previous=document.activeElement;
+        const previous=page.activeElement;
         const onDown=event=>{
           if(panel.current?.contains(event.target))return;
           if(anchorRef.current?.contains(event.target))return;
@@ -229,14 +260,14 @@ window.__ModuleLoader__.load({
           close.current();
         };
         const onKey=event=>{if(event.key==='Escape'){event.preventDefault();close.current();}};
-        document.addEventListener('pointerdown',onDown,true);
-        document.addEventListener('keydown',onKey);
+        page.addEventListener('pointerdown',onDown,true);
+        page.addEventListener('keydown',onKey);
         return ()=>{
-          document.removeEventListener('pointerdown',onDown,true);
-          document.removeEventListener('keydown',onKey);
+          page.removeEventListener('pointerdown',onDown,true);
+          page.removeEventListener('keydown',onKey);
           if(!skipRestore.current)previous?.focus?.();
         };
-      },[anchorRef]);
+      },[anchorRef,page]);
       React.useEffect(()=>{
         if(position&&!focused.current){focused.current=true;panel.current?.focus();}
       },[position]);
@@ -249,19 +280,19 @@ window.__ModuleLoader__.load({
           close.current();
         },
         style:{left:position.left,width:position.width,maxHeight:position.maxHeight,...(position.bottom!==undefined?{bottom:position.bottom}:{top:position.top})}},children);
-      return portal?portal(body,document.body):body;
+      if(Portal)return h(Portal,null,body);
+      return portal?portal(body,page.body):body;
     }
     //#endregion
 
     //#region dashboard
-    const RANGE_LABEL={today:'\u4eca\u65e5\u6d88\u8d39',month:'\u672c\u6708\u6d88\u8d39',all:'\u7d2f\u8ba1\u6d88\u8d39',session:'\u672c\u4f1a\u8bdd\u6d88\u8d39'};
 
     function ModelRow({model,total}) {
       const name=(model.model??'').toLowerCase();
       const tag=/pro/.test(name)?'PRO':/flash/.test(name)?'FLASH':'MODEL';
       const share=total>0?model.cost/total:0;
       const pending=(model.unpriced??0)+(model.invalid??0);
-      const cost=pending>=model.calls?DASH:money(model.cost);
+      const cost=costLabel(model);
       const tps=Number.isFinite(model.tps)&&model.tps>0?`${model.tps.toFixed(1)} TPS`:'TPS \u2014';
       return h('details',{className:'dsc-model'},
         h('summary',{className:'dsc-model-row'},
@@ -287,31 +318,20 @@ window.__ModuleLoader__.load({
           ].map(([key,label])=>h('div',{className:'dsc-bucket',key},
             h('span',null,label),
             h('b',null,compact(model[key])),
-            h('small',null,money(model.costs?.[key]??0)))))));
+            h('small',null,costLabel(model,model.costs[key])))))));
     }
 
-    function WebRow({web,total}) {
-      const share=total>0?web.cost/total:0;
+    function WebRow({web}) {
       return h('details',{className:'dsc-model'},
         h('summary',{className:'dsc-model-row'},
           h('span',{className:'dsc-model-tag'},'WEB'),
-          h('span',{className:'dsc-model-name'},
-            h('b',null,'\u7f51\u9875\u68c0\u7d22'),
-            h('small',null,`\u641c\u7d22 ${count(web.search)} \u6b21 \u00b7 \u6293\u53d6 ${count(web.fetch)} \u6b21`)),
-          h('span',{className:'dsc-model-tokens'},
-            h('b',null,count(web.requests)),
-            h('small',null,'\u6b21')),
-          h('span',{className:'dsc-model-cost'},
-            h('b',null,money(web.cost)),
-            h('small',null,total>0?pct(share):'\u2014')),
-          h('span',{className:'dsc-chev'},h(IconChevron,{size:12})),
-          h('span',{className:'dsc-share','aria-hidden':'true'},h('i',{style:{width:`${Math.max(0,Math.min(100,share*100))}%`}}))),
+          h('span',{className:'dsc-model-name'},h('b',null,'网页检索'),
+            h('small',null,`搜索 ${count(web.search)} 次 · 抓取 ${count(web.fetch)} 次`)),
+          h('span',{className:'dsc-model-cost'},h('b',null,'费用待核对'))),
         h('div',{className:'dsc-model-detail'},
-          h('div',{className:'dsc-buckets'},
-            h('div',{className:'dsc-bucket'},h('span',null,'\u641c\u7d22'),h('b',null,count(web.search)),h('small',null,money(web.search*WEB_PRICE.search))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u6293\u53d6'),h('b',null,count(web.fetch)),h('small',null,money(web.fetch*WEB_PRICE.fetch))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u5408\u8ba1'),h('b',null,count(web.requests)),h('small',null,money(web.cost))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u5355\u4ef7'),h('b',null,'\u00a50.005'),h('small',null,'\u6bcf\u6b21\u6210\u529f\u8bf7\u6c42')))));
+          h('p',null,`成功的搜索调用共含 ${count(web.queries)} 条已知查询（每批去重）` +
+            (web.unknownBatches ? `，另有 ${count(web.unknownBatches)} 批缺少查询数。` : '。')),
+          h('p',null,'直接 Search / Fetch API 参考价 ¥0.005／请求。默认 HTTP 抓取免费。日志未标明每次调用使用的提供方，网页费用未计入合计。')));
     }
     //#endregion
 
@@ -347,7 +367,7 @@ window.__ModuleLoader__.load({
         if(next.has(id))next.delete(id);else next.add(id);
         return next;
       });
-      const rateSummary=row=>[row.input&&`输入 ${row.input}`,row.cacheRead&&`缓存读 ${row.cacheRead}`,row.output&&`输出 ${row.output}`].filter(Boolean).join(' · ')||'点击展开填写单价';
+      const rateSummary=row=>[row.input&&`输入 ${row.input}`,row.output&&`输出 ${row.output}`].filter(Boolean).join(' / ')||'展开填写单价';
       const number=(text,fallback)=>{
         if(text.trim()==='')return fallback;
         const value=Number(text);
@@ -374,15 +394,22 @@ window.__ModuleLoader__.load({
         });
         if(errors.length){setMessage(errors[0]);return;}
         try{
-          const accepted=await rateForm.set('rates',JSON.stringify(result));
+          // Persist only departures from the built-in list, so a later release can
+          // still refresh a default the user never changed.
+          const custom=Object.fromEntries(Object.entries(result).filter(([key,rate])=>{
+            const builtin=DEFAULT_RATES[key];
+            return !builtin||['input','cacheRead','cacheWrite','output'].some(k=>rate[k]!==builtin[k]);
+          }));
+          const accepted=await rateForm.set('rates',JSON.stringify(custom));
           setMessage(accepted?'单价已保存，历史记录会按新价格重新计算':'保存失败，请重试');
-          if(accepted)setOpen(new Set());
+          if(accepted){setRows(rowsFromRates(mergeRates(custom)));setOpen(new Set());}
         }catch(error){setMessage(error.message);}
       };
       const reset=async()=>{
         try{
-          const accepted=await rateForm.set('rates','{}');
-          setMessage(accepted?'已清空自定义单价':'保存失败，请重试');
+           const accepted=await rateForm.set('rates','{}');
+           if(accepted){setRows(rowsFromRates(DEFAULT_RATES));setOpen(new Set());}
+          setMessage(accepted?'已清空自定义单价，恢复内置价':'保存失败，请重试');
         }catch(error){setMessage(error.message);}
       };
       const field=(row,key,label,placeholder='0')=>h('label',{className:'dsc-rate-field'},
@@ -391,7 +418,6 @@ window.__ModuleLoader__.load({
           'aria-label':`${row.key||'新模型'} 的${label}`,
           onChange:event=>change(row.id,key,event.target.value)}));
       return h('div',{className:'dsc-rate-editor'},
-        h('p',{className:'dsc-rate-note'},'为第三方模型添加或覆盖单价；缓存写入留空时按输入价，缓存读取留空按 0。自定义单价不参与峰谷折扣；DeepSeek 模型使用内置峰谷价，不需要添加。'),
         rows.length>0?h('div',{className:'dsc-rate-list'},rows.map(row=>{
           const isOpen=open.has(row.id);
           return h('div',{className:`dsc-rate-card${isOpen?' is-open':''}`,key:row.id},
@@ -441,6 +467,78 @@ window.__ModuleLoader__.load({
       } catch { return null; }
     }
 
+    const blankCustomBalance={label:'',url:'',apiKeyEnv:'',amount:'',currency:'',scale:'',authHeader:'',authScheme:''};
+    // Show the saved JSON in plain inputs; an unreadable value stays an error the
+    // operator can overwrite instead of silently reading as "not configured".
+    function customBalanceDraft(raw) {
+      if(!raw||!raw.trim())return {...blankCustomBalance};
+      try {
+        const data=JSON.parse(raw);
+        return {
+          label:typeof data.label==='string'?data.label:'',
+          url:typeof data.url==='string'?data.url:'',
+          apiKeyEnv:typeof data.apiKeyEnv==='string'?data.apiKeyEnv:'',
+          amount:typeof data.map?.amount==='string'?data.map.amount:(typeof data.amountPath==='string'?data.amountPath:''),
+          currency:typeof data.map?.currency==='string'?data.map.currency:(typeof data.currencyPath==='string'?data.currencyPath:''),
+          scale:data.scale===undefined?'':String(data.scale),
+          authHeader:typeof data.authHeader==='string'?data.authHeader:'',
+          authScheme:typeof data.authScheme==='string'?data.authScheme:'',
+        };
+      } catch { return {...blankCustomBalance,invalid:true}; }
+    }
+
+    function CustomBalanceEditor({rateForm,config}) {
+      const raw=typeof config?.value?.customBalance==='string'?config.value.customBalance:'';
+      const [draft,setDraft]=React.useState(()=>customBalanceDraft(raw));
+      const [message,setMessage]=React.useState('');
+      React.useEffect(()=>{setDraft(customBalanceDraft(raw));},[raw]);
+      const change=(field,value)=>setDraft(current=>({...current,[field]:value}));
+      const save=async()=>{
+        const spec={
+          ...(draft.label.trim()?{label:draft.label.trim()}:{}),
+          url:draft.url.trim(),
+          ...(draft.apiKeyEnv.trim()?{apiKeyEnv:draft.apiKeyEnv.trim()}:{}),
+          map:{amount:draft.amount.trim(),...(draft.currency.trim()?{currency:draft.currency.trim()}:{})},
+          ...(draft.scale.trim()?{scale:Number(draft.scale)}:{}),
+          ...(draft.authHeader.trim()?{authHeader:draft.authHeader.trim()}:{}),
+          ...(draft.authScheme?{authScheme:draft.authScheme}:{}),
+        };
+        try{
+          parseCustomBalance(JSON.stringify(spec)); // validate before persisting
+          const accepted=await rateForm.set('customBalance',JSON.stringify(spec));
+          setMessage(accepted?'已保存，5 分钟内刷新；也可在输入框执行 /provider-balance custom 立即查询':'保存失败，请重试');
+        }catch(error){setMessage(error.message);}
+      };
+      const clear=async()=>{
+        try{
+           const accepted=await rateForm.set('customBalance','');
+           if(accepted)setDraft(customBalanceDraft(''));
+          setMessage(accepted?'已清除自定义余额接口':'保存失败，请重试');
+        }catch(error){setMessage(error.message);}
+      };
+      const field=(key,label,placeholder)=>h('label',{className:'dsc-rate-field'},
+        h('span',null,label),
+        h('input',{type:'text',value:draft[key],placeholder,spellCheck:false,autoComplete:'off','aria-label':label,
+          onChange:event=>change(key,event.target.value)}));
+      return h('details',{className:'dsc-custom-balance'},
+        h('summary',null,'自定义余额接口',h('small',null,raw.trim()?'已配置':'未配置')),
+        h('div',{className:'dsc-rate-body'},
+          h('p',{className:'dsc-rate-note'},'接口需支持 GET 并返回 JSON。'),
+          h('div',{className:'dsc-rate-fields'},
+            field('label','名称（可选）','Midecode'),
+            field('url','URL','https://example.com/api/user/self'),
+            field('apiKeyEnv','Key 环境变量名','MIDECODE_API_KEY'),
+            field('amount','金额字段路径','data.balance'),
+            field('currency','币种字段路径（可选）','data.currency'),
+            field('scale','数值缩放（可选，默认 1）','1'),
+            field('authHeader','鉴权头（可选）','Authorization'),
+            field('authScheme','鉴权前缀（可选）','Bearer ')),
+          h('div',{className:'dsc-rate-actions'},
+            h('button',{type:'button',className:'dsc-btn dsc-btn--primary',onClick:()=>void save()},'保存接口'),
+            h('button',{type:'button',className:'dsc-btn',onClick:()=>void clear()},'清除'),
+            h('span',{className:'dsc-rate-msg',role:'status'},message))));
+    }
+
     function BalancePanel({rateForm}) {
       const config = useFormSnapshot(rateForm);
       const data = parseBalances(config?.value?.balances);
@@ -456,30 +554,56 @@ window.__ModuleLoader__.load({
                 h('span', null, row.label),
                 h('b', null, row.detail))))
           : h('p', {className: 'dsc-balance-empty'}, data ? '余额数据为空，稍后自动重试' : '等待 Host 更新余额…'),
-        h('p', {className: 'dsc-balance-note'}, '失败会保留原因，不显示为 0。'));
+        h(CustomBalanceEditor,{rateForm,config}));
+    }
+
+    const sheets=[['overview','总览'],['models','模型明细'],['wallet','余额'],['rates','单价']];
+    const buckets=[['input','未缓存输入'],['cacheRead','缓存读取'],['cacheWrite','缓存写入'],['output','输出']];
+
+    function Composition({summary}) {
+      return h('div',{className:'dsc-composition'},
+        h('h2',null,'费用构成'),
+        h('div',{className:'dsc-band','aria-hidden':true},buckets.map(([key])=>
+          summary.costs[key]>0?h('i',{key,'data-bucket':key,style:{flexGrow:summary.costs[key]/summary.cost}}):null)),
+        h('dl',{className:'dsc-legend'},buckets.map(([key,label])=>h('div',{key},
+          h('dt',null,h('i',{'data-bucket':key,'aria-hidden':true}),label),
+          h('dd',null,money(summary.costs[key]))))));
     }
 
     function Dashboard({ledger,sessionId,rateForm,readAccountBalance}) {
       const state=useLedger(ledger);
-      const [period,setPeriod]=React.useState('today');
+      const [selectedPeriod,setPeriod]=React.useState('today');
+      const period=selectedPeriod==='session'&&!sessionId?'today':selectedPeriod;
+      const [sheet,setSheet]=React.useState('overview');
+      const ledgerId=React.useId();
+      const sheetTabs=sheets.filter(([key])=>key!=='rates'||rateForm);
+      const panelProps=key=>({id:`${ledgerId}-${key}`,role:'tabpanel','aria-labelledby':`${ledgerId}-tab-${key}`,hidden:sheet!==key,tabIndex:0});
+      function navigate(event,index) {
+        const last=sheetTabs.length-1;
+        const next={Home:0,End:last,ArrowLeft:(index+last)%sheetTabs.length,ArrowRight:(index+1)%sheetTabs.length}[event.key];
+        if(next===undefined)return;
+        event.preventDefault();
+        setSheet(sheetTabs[next][0]);
+        event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
+      }
       const [month,setMonth]=React.useState(()=>dateKey(Date.now()).slice(0,7));
       const [balanceState,refreshBalance]=useBalance(readAccountBalance);
 
       const today=dateKey(Date.now()), currentMonth=today.slice(0,7);
-      const monthSummary=ledger.summary({month:currentMonth});
-      const railFact=period==='month'?['\u5168\u90e8\u7d2f\u8ba1',ledger.summary({}).cost]:['\u672c\u6708\u7d2f\u8ba1',monthSummary.cost];
       const summary=ledger.summary(period==='today'?{day:today}:period==='month'?{month}:period==='session'?{sessionId}:{});
-      const rateSuggestions=[...new Set([...ledger.summary({}).models.map(model=>`${model.provider}/${model.model}`),...Object.keys(state.rates??{})])].sort();
+      const rateSuggestions=sheet==='rates'?[...new Set([...ledger.summary({}).models.map(model=>`${model.provider}/${model.model}`),...Object.keys(state.rates??{})])].sort():[];
       const balance=readBalance(balanceState);
       const loading=state.status==='loading';
       const unavailable=!state.updatedAt;
       const pending=summary.unpriced+summary.invalid;
 
       const chart=React.useMemo(()=>{
+        if(sheet!=='overview')return {kind:'day',points:[],truncated:false};
+        const slice=options=>ledger.summary(period==='session'?{...options,sessionId}:options);
         const currentHour=beijing(Date.now()).getUTCHours();
         const hourly=key=>Array.from({length:24},(_,slot)=>{
-          const value=ledger.summary({day:key,hour:slot});
-          return {key:`${key}:${slot}`,slot,axis:pad(slot),title:`${key} ${pad(slot)}:00`,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today&&slot===currentHour};
+          const value=slice({day:key,hour:slot});
+          return {key:`${key}:${slot}`,slot,axis:pad(slot),title:`${key} ${pad(slot)}:00`,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today&&slot===currentHour};
         });
         if(period==='today')return {kind:'hour',points:hourly(today),truncated:false};
         if(period==='month'){
@@ -487,29 +611,26 @@ window.__ModuleLoader__.load({
           const length=month===currentMonth?Number(today.slice(8,10)):daysInMonth(month);
           return {kind:'day',truncated:false,points:Array.from({length},(_,index)=>{
             const key=`${month}-${pad(index+1)}`, value=ledger.summary({day:key});
-            return {key,axis:String(index+1),title:key,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today};
+            return {key,axis:String(index+1),title:key,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today};
           })};
         }
         if(summary.days.length===0)return {kind:'day',points:[],truncated:false};
         if(summary.days.length===1)return {kind:'hour',points:hourly(summary.days[0].day),truncated:false};
         const window=dailyWindow(summary.days.map(entry=>entry.day));
         return {kind:'day',truncated:window.truncated,points:window.days.map(key=>{
-          const value=ledger.summary({day:key});
-          return {key,axis:dayAxis(key),title:key,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today};
+          const value=slice({day:key});
+          return {key,axis:dayAxis(key),title:key,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today};
         })};
-      },[period,month,currentMonth,today,summary,ledger]);
+      },[sheet,period,month,currentMonth,today,summary,ledger,sessionId]);
 
-      const eyebrow=period==='today'?`${RANGE_LABEL.today} \u00b7 ${dayText(today)}`
-        :period==='month'?`${month===currentMonth?RANGE_LABEL.month:'\u6708\u5ea6\u6d88\u8d39'} \u00b7 ${monthText(month)}`
-        :period==='session'?`${RANGE_LABEL.session} \u00b7 \u5f53\u524d\u4f1a\u8bdd`
-        :`${RANGE_LABEL.all} \u00b7 \u5168\u90e8\u65f6\u95f4`;
+      const periodLabel=period==='today'?dayText(today):period==='month'?monthText(month):period==='session'?'本会话费用':'全部费用';
 
       const rangeTabs=[['today','\u4eca\u65e5'],['month','\u6708\u5ea6'],['all','\u5168\u90e8'],...(sessionId?[['session','\u672c\u4f1a\u8bdd']]:[])];
       const ratio=state.progress&&state.progress.total?state.progress.done/state.progress.total:null;
-      const statusText=state.status==='error'?(state.updatedAt?'\u66f4\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7edf\u8ba1':'\u66f4\u65b0\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u8fde\u63a5')
-        :loading?(state.progress?`\u6b63\u5728\u8bfb\u53d6\u4f1a\u8bdd ${state.progress.done} / ${state.progress.total}`:'\u6b63\u5728\u8bfb\u53d6\u672c\u5730\u4f1a\u8bdd')
-        :state.updatedAt?`\u66f4\u65b0\u4e8e ${clock(state.updatedAt)} \u00b7 \u5df2\u8bfb\u53d6 ${count(state.sessions-state.failures.length)}/${count(state.sessions)} \u4e2a\u4f1a\u8bdd`
-        :'\u4ec5\u8bfb\u53d6\u4f60\u6709\u6743\u8bbf\u95ee\u7684\u4f1a\u8bdd';
+       const indexNote=state.stats?`复用 ${count(state.stats.reused)} 个会话，更新 ${count(state.stats.indexed)} 个`:`${count(state.sessions-state.failures.length)}/${count(state.sessions)} 个会话`;
+       const statusText=state.status==='error'?'更新失败，请检查连接'
+         :loading?(state.progress?`正在同步索引 ${state.progress.done} / ${state.progress.total}`:'正在同步用量索引')
+         :state.updatedAt?`${clock(state.updatedAt)} 更新`:'';
 
       const balanceNote=balance
         ?`${balanceState.stale?'\u66f4\u65b0\u5931\u8d25\uff0c\u4e3a\u4e0a\u6b21\u7ed3\u679c \u00b7 ':''}\u5145\u503c ${balanceMoney(balance.topped,balance.currency)} \u00b7 \u8d60\u9001 ${balanceMoney(balance.granted,balance.currency)}`
@@ -517,12 +638,13 @@ window.__ModuleLoader__.load({
         :balanceState.body?.reason==='unconfigured'?'\u672a\u767b\u5f55 Harness \u8d26\u6237'
         :'\u4f59\u989d\u67e5\u8be2\u5931\u8d25';
 
-      const exportData=()=>{
+      const exportData=event=>{
         const url=URL.createObjectURL(new Blob([toCSV(summary)],{type:'text/csv;charset=utf-8'}));
-        const anchor=document.createElement('a');
+        const doc=event.currentTarget.ownerDocument;
+        const anchor=doc.createElement('a');
         anchor.href=url;
         anchor.download=`deepseek-usage-${period==='month'?month:period==='today'?today:period}.csv`;
-        document.body.appendChild(anchor);anchor.click();anchor.remove();
+        doc.body.appendChild(anchor);anchor.click();anchor.remove();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       };
 
@@ -532,7 +654,8 @@ window.__ModuleLoader__.load({
       const pendingParts=[];
       if(summary.unpriced>0)pendingParts.push(`${count(summary.unpriced)} 次调用缺少单价`);
       if(summary.invalid>0)pendingParts.push(`${count(summary.invalid)} 次尝试缺少完整用量`);
-      if(pendingParts.length>0)alerts.push(['muted',`${pendingParts.join('，')}；金额仅含可计价部分`]);
+      if(summary.web.requests)pendingParts.push('网页工具费用待核对');
+      if(pendingParts.length>0)alerts.push(['muted',pendingParts.join('，')]);
 
       const hasModels=summary.models.length>0||summary.web.requests>0;
       const hasUsage=summary.calls+summary.web.requests>0;
@@ -540,71 +663,69 @@ window.__ModuleLoader__.load({
       return h('section',{className:'dsc','aria-label':'\u7528\u91cf\u8ba1\u8d39','aria-busy':loading},
         h('header',{className:'dsc-head'},
           h('div',{className:'dsc-head-main'},
-            h('h1',null,'\u7528\u91cf\u8ba1\u8d39'),
-            h('p',{className:`dsc-status${state.status==='error'?' is-error':''}`,'aria-live':loading?'polite':undefined},statusText)),
+            h('h1',null,'用量账本'),
+             h('p',{className:`dsc-status${state.status==='error'?' is-error':''}`,title:indexNote,'aria-live':loading?'polite':undefined},statusText)),
           h('div',{className:'dsc-actions'},
-            h(IconButton,{label:loading?'\u6b63\u5728\u5237\u65b0':'\u5237\u65b0',disabled:loading,onClick:()=>{void ledger.refresh();void refreshBalance();}},
+            h(IconButton,{label:loading?'\u6b63\u5728\u5237\u65b0':'\u5237\u65b0',disabled:loading,onClick:()=>{void ledger.refresh({forceVerify:true});void refreshBalance();}},
               h(IconRefresh,{className:loading?'is-spinning':''})),
-            h(IconButton,{label:'\u5bfc\u51fa CSV',disabled:unavailable||loading,onClick:exportData},h(IconDownload)))),
+             (sheet==='overview'||sheet==='models')?h(IconButton,{label:'导出当前账期 CSV',disabled:unavailable||loading,onClick:exportData},h(IconDownload)):null)),
 
-        h('div',{className:'dsc-scope'},
+        h('div',{className:'dsc-sheet-tabs',role:'tablist','aria-label':'账本导航'},sheetTabs.map(([key,label],index)=>
+          h('button',{key,id:`${ledgerId}-tab-${key}`,type:'button',role:'tab','aria-selected':sheet===key,
+            'aria-controls':`${ledgerId}-${key}`,tabIndex:sheet===key?0:-1,onClick:()=>setSheet(key),onKeyDown:event=>navigate(event,index)},label))),
+        h('div',{className:'dsc-scope',hidden:sheet!=='overview'&&sheet!=='models'},
           h('div',{className:'dsc-tabs',role:'group','aria-label':'\u7edf\u8ba1\u8303\u56f4'},rangeTabs.map(([id,label])=>
             h('button',{key:id,type:'button',className:'dsc-tab','aria-pressed':period===id,onClick:()=>setPeriod(id)},label))),
           period==='month'?h('label',{className:'dsc-month'},
             h('span',null,'\u6708\u4efd'),
             h('input',{type:'month',value:month,max:currentMonth,'aria-label':'\u9009\u62e9\u7edf\u8ba1\u6708\u4efd',onChange:event=>{if(/^\d{4}-\d{2}$/.test(event.target.value))setMonth(event.target.value);}})):null),
 
-        h('div',{className:'dsc-panel'},
-          loading&&ratio!==null?h('div',{className:'dsc-progress','aria-hidden':'true'},h('i',{style:{width:`${Math.round(ratio*100)}%`}})):null,
+        loading?h('progress',{className:'dsc-progress',max:1,value:ratio??undefined,'aria-label':'读取用量进度'}):null,
+        h('section',panelProps('overview'),h('div',{className:'dsc-panel'},
           h('div',{className:'dsc-hero'},
             h('div',{className:'dsc-hero-main'},
-              h('div',{className:'dsc-eyebrow'},eyebrow),
+              h('div',{className:'dsc-eyebrow'},periodLabel),
               h('div',{className:'dsc-value'},
-                unavailable?null:h('span',{className:'dsc-cur'},'\u00a5'),
-                h('b',null,unavailable?DASH:amount(summary.cost))),
+                unavailable||pricingStatus(summary)==='unknown'?null:h('span',{className:'dsc-cur'},pricingStatus(summary)==='partial'?'已计价 ¥':'¥'),
+                h('b',null,unavailable?DASH:pricingStatus(summary)==='unknown'?'待核对':amount(summary.cost))),
               h('div',{className:'dsc-meta'},
                 h('span',null,h('b',null,unavailable?DASH:count(summary.calls)),' \u6b21\u8c03\u7528'),
                 h('span',null,h('b',null,unavailable?DASH:compact(summary.totalTokens)),' tokens'),
                 h('span',null,'\u7f13\u5b58\u547d\u4e2d ',h('b',null,unavailable?DASH:cacheHit(summary))),
                 summary.web.requests>0?h('span',null,h('b',null,count(summary.web.requests)),' \u6b21\u68c0\u7d22'):null,
-                pending>0?h('span',{className:'is-warn'},h('b',null,count(pending)),' \u6b21\u672a\u8ba1\u5165'):null)),
-            h('aside',{className:'dsc-rail'},
-              h('div',{className:'dsc-balance'},
-                h('span',null,'\u8d26\u6237\u4f59\u989d'),
-                h('strong',null,balance?balanceMoney(balance.total,balance.currency):DASH),
-                h('small',null,balanceNote)),
-              h('div',{className:'dsc-rail-fact'},
-                h('span',null,railFact[0]),
-                h('b',null,unavailable?DASH:money(railFact[1]))))),
-          chart.points.length>0&&hasUsage?h(Trend,{kind:chart.kind,points:chart.points,truncated:chart.truncated}):null),
+                pending>0?h('span',{className:'is-warn'},h('b',null,count(pending)),' \u6b21\u672a\u8ba1\u5165'):null))),
+          !unavailable&&knownCost(summary)!==null&&summary.cost>0?h(Composition,{summary}):null,
+          chart.points.length>0&&hasUsage&&knownCost(summary)!==null?h(Trend,{kind:chart.kind,points:chart.points,truncated:chart.truncated}):
+            h('p',{className:'dsc-trend-empty'},unavailable?'读取用量后显示趋势':hasUsage?'等待可计价记录以绘制趋势':'当前账期暂无用量记录'))),
 
-        alerts.length>0?h('div',{className:'dsc-alerts'},alerts.map(([tone,text])=>
+        alerts.length>0?h('div',{className:'dsc-alerts',hidden:sheet!=='overview'&&sheet!=='models'},alerts.map(([tone,text])=>
           h('p',{key:text,className:`dsc-alert is-${tone}`},text))):null,
 
-        hasModels?h('div',null,
+        h('section',panelProps('models'),hasModels?h('div',null,
           h('div',{className:'dsc-section'},
             h('div',null,
               h('h2',null,'\u6a21\u578b\u660e\u7ec6'),
               h('p',null,`${count(summary.calls)} \u6b21\u8c03\u7528 \u00b7 ${compact(summary.totalTokens)} tokens${summary.web.requests>0?` \u00b7 ${count(summary.web.requests)} \u6b21\u68c0\u7d22`:''}`)),
-            h('strong',null,unavailable?DASH:money(summary.cost))),
+            h('strong',null,unavailable?DASH:costLabel(summary))),
           h('div',{className:'dsc-models'},
             summary.models.map(model=>h(ModelRow,{key:`${model.provider}/${model.model}`,model,total:summary.cost})),
-            summary.web.requests>0?h(WebRow,{key:'web',web:summary.web,total:summary.cost}):null))
+            summary.web.requests>0?h(WebRow,{key:'web',web:summary.web}):null))
           :h('div',{className:'dsc-empty'},h(IconEmpty),
             h('p',null,state.status==='error'?'\u6682\u65f6\u65e0\u6cd5\u8bfb\u53d6\u7528\u91cf':unavailable?'\u6b63\u5728\u8bfb\u53d6\u672c\u5730\u4f1a\u8bdd':'\u8fd9\u4e2a\u65f6\u6bb5\u8fd8\u6ca1\u6709\u7528\u91cf'),
-            h('small',null,state.status==='error'?'\u8bf7\u68c0\u67e5\u8fde\u63a5\u540e\u5237\u65b0\u91cd\u8bd5\u3002':unavailable?'\u8bfb\u53d6\u5b8c\u6210\u540e\u4f1a\u81ea\u52a8\u663e\u793a\u7edf\u8ba1\u3002':'\u5b8c\u6210\u4e00\u6b21\u6a21\u578b\u8c03\u7528\u540e\u5237\u65b0\u5373\u53ef\u67e5\u770b\u3002')),
-
-        rateForm?h('section',{className:'dsc-pricing'},
+             h('small',null,state.status==='error'?'检查连接后可点击右上角刷新。':unavailable?'读取完成后会自动显示统计。':'完成一次模型调用后，刷新即可查看。'))),
+        rateForm?h('section',{...panelProps('rates'),className:'dsc-pricing'},
           h('div',{className:'dsc-section'},
             h('div',null,
-              h('h2',null,'模型单价'),
-              h('p',null,'第三方模型按自定义单价计价；DeepSeek 使用内置峰谷价。')),
+              h('h2',null,'模型单价')),
             h('span',{className:'dsc-rate-unit'},'元 / 百万 tokens')),
           h(RateEditor,{rates:state.rates??{},rateForm,suggestions:rateSuggestions})):null,
 
-        rateForm?h(BalancePanel,{rateForm}):null,
+        h('section',panelProps('wallet'),
+          h('div',{className:'dsc-account'},h('div',null,h('h2',null,'Harness 账户余额'),h('p',null,balanceNote)),
+            h('strong',null,balance?balanceMoney(balance.total,balance.currency):DASH)),
+          rateForm?h(BalancePanel,{rateForm}):null),
 
-        h('footer',{className:'dsc-foot'},
+        h('footer',{className:'dsc-foot',hidden:sheet!=='rates'},
           h('div',{className:'dsc-foot-line'},
             h('span',null,`\u91d1\u989d\u4e3a\u4f30\u7b97 \u00b7 \u4ef7\u683c\u5feb\u7167 ${PRICE_VERSION}`),
             h('a',{href:PRICE_SOURCE,target:'_blank',rel:'noreferrer'},'\u5b98\u65b9\u4ef7\u683c\u8868 \u2197')),
@@ -612,7 +733,7 @@ window.__ModuleLoader__.load({
             h('summary',null,'\u8ba1\u4ef7\u89c4\u5219'),
             h('div',{className:'dsc-prose'},
               h('p',null,'\u6bcf\u6b21\u8c03\u7528\u6309\u5b9e\u9645 token \u7528\u91cf \u00d7 \u5b98\u65b9\u5355\u4ef7\u8ba1\u4ef7\u3002\u5317\u4eac\u65f6\u95f4\u5468\u4e00\u81f3\u5468\u4e94 09:00\u201312:00\u300114:00\u201318:00 \u4e3a\u9ad8\u5cf0\uff0c\u5176\u4f59\u65f6\u6bb5\u3001\u5468\u672b\u4e0e\u6cd5\u5b9a\u8282\u5047\u65e5\u6309\u9ad8\u5cf0\u4ef7\u7684\u4e00\u534a\u8ba1\u4ef7\u3002\u5206\u53c9\u7ee7\u627f\u7684\u5386\u53f2\u4e0d\u91cd\u590d\u8ba1\u8d39\uff0c\u91cd\u8bd5\u5355\u72ec\u8ba1\u6b21\u3002'),
-              h('p',null,'\u4ec5\u7edf\u8ba1\u4f1a\u8bdd\u65e5\u5fd7\u4e2d\u7684\u6a21\u578b token \u7528\u91cf\uff0c\u4ee5\u53ca\u6210\u529f\u7ed3\u7b97\u7684\u7f51\u9875\u641c\u7d22\u4e0e\u6293\u53d6\uff085 \u5143 / 1000 \u6b21\uff0c\u6bcf\u6b21 \u00a50.005\uff09\u3002\u91d1\u989d\u4e3a\u4f30\u7b97\uff0c\u4ee5\u5b98\u65b9\u8d26\u5355\u4e3a\u51c6\u3002')),
+              h('p',null,'Messages 搜索按模型 token 计费，日志只记录辅助请求，缺少实际用量。直接 Search / Fetch API 及其他网页提供方的费用请核对账单。')),
 )));
     }
     //#endregion
@@ -634,6 +755,7 @@ window.__ModuleLoader__.load({
       const pending=summary.unpriced+summary.invalid;
       const notes=[];
       if(state.status==='error')notes.push(ready?'\u66f4\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7ed3\u679c':'\u66f4\u65b0\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u8fde\u63a5');
+      if(summary.web.requests)notes.push('网页工具费用待核对，未计入合计');
       if(pending>0){
         const parts=[];
         if(summary.unpriced>0)parts.push(`${count(summary.unpriced)} 次调用缺少单价`);
@@ -651,9 +773,9 @@ window.__ModuleLoader__.load({
       return h('div',{className:'dsc-pop-body'},
         h('div',{className:'dsc-pop-head'},
           h('span',{className:'dsc-pop-title'},h(IconCost,{size:14}),'\u672c\u4f1a\u8bdd\u6d88\u8d39'),
-          h('b',{className:'dsc-pop-cost'},ready?money(summary.cost):DASH)),
+          h('b',{className:'dsc-pop-cost'},ready?costLabel(summary):DASH)),
         h('div',{className:'dsc-pop-sub'},
-          h('span',null,`\u4eca\u65e5 ${ready?money(today.cost):DASH}`),
+          h('span',null,`\u4eca\u65e5 ${ready?costLabel(today):DASH}`),
           h('i',null,'\u00b7'),
           h('span',{title:balanceState.stale?'\u4f59\u989d\u5237\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7ed3\u679c':undefined},`\u4f59\u989d ${balanceText}`)),
         h('div',{className:'dsc-pop-rule','aria-hidden':'true'}),
@@ -661,11 +783,11 @@ window.__ModuleLoader__.load({
           h('div',{className:'dsc-pop-row',key},
             h('span',null,label),
             h('b',null,ready?`${count(summary[key])} tok`:DASH),
-            h('small',null,ready?money(summary.costs[key]):DASH)))),
+            h('small',null,ready?costLabel(summary,summary.costs[key]):DASH)))),
         summary.web.requests>0?h('div',{className:'dsc-pop-row'},
           h('span',null,'\u7f51\u9875\u68c0\u7d22'),
           h('b',null,`${count(summary.web.requests)} \u6b21`),
-          h('small',null,money(summary.web.cost))):null,
+          h('small',null,'费用待核对')):null,
         notes.length>0?h('p',{className:'dsc-pop-note'},notes.join('\uff1b')):null,
         h('div',{className:'dsc-pop-rule','aria-hidden':'true'}),
         h('div',{className:'dsc-pop-foot'},
@@ -675,11 +797,11 @@ window.__ModuleLoader__.load({
             `\u7f13\u5b58\u547d\u4e2d ${cacheHit(summary)}`,
             h('i',null,'\u00b7'),
             clock(state.updatedAt)):(loading?'\u6b63\u5728\u8bfb\u53d6\u7528\u91cf\u2026':'\u5c1a\u672a\u8bfb\u53d6\u7528\u91cf')),
-          h('button',{type:'button',className:'dsc-pop-refresh',title:'\u5237\u65b0','aria-label':'\u5237\u65b0\u7528\u91cf',disabled:loading,onClick:()=>{void ledger.refresh();void refreshBalance();}},
+          h('button',{type:'button',className:'dsc-pop-refresh',title:'\u5237\u65b0','aria-label':'\u5237\u65b0\u7528\u91cf',disabled:loading,onClick:()=>{void ledger.refresh({forceVerify:true});void refreshBalance();}},
             h(IconRefresh,{className:loading?'is-spinning':''}))));
     }
 
-    function CostDock({ledger,sessionId,useProjection,readAccountBalance}) {
+    function CostDock({ledger,sessionId,useProjection,readAccountBalance,useDocumentPortal,useDocumentViewport}) {
       const state=React.useSyncExternalStore(ledger.subscribe,ledger.getSnapshot,ledger.getSnapshot);
       const [open,setOpen]=React.useState(false);
       const [popId]=React.useState(()=>`session-cost-popover-${++popoverSeq}`);
@@ -693,26 +815,32 @@ window.__ModuleLoader__.load({
       const today=ledger.summary({day:dateKey(Date.now())});
       const session=ledger.summary({sessionId});
       const ready=state.updatedAt;
-      const title=ready?`\u672c\u4f1a\u8bdd ${money(session.cost)}\uff1b\u4eca\u65e5 ${money(today.cost)}`:'\u7528\u91cf\u8ba1\u8d39';
+      const title=ready?`\u672c\u4f1a\u8bdd ${costLabel(session)}\uff1b\u4eca\u65e5 ${costLabel(today)}`:'\u7528\u91cf\u8ba1\u8d39';
 
       return h(React.Fragment,null,
         h('span',{className:'dsc-anchor'},
           h('button',{ref:trigger,type:'button',className:'dsc-pill','aria-haspopup':'dialog','aria-expanded':open,'aria-controls':popId,title,onClick:()=>setOpen(value=>!value)},
             h(IconCost,{size:13}),
-            h('b',null,ready?money(session.cost):'\u7528\u91cf'),
+            h('b',null,ready?costLabel(session):'\u7528\u91cf'),
             ready?h('i',null,'\u00b7'):null,
-            ready?h('span',{className:'dsc-pill-sub'},`\u4eca\u65e5 ${money(today.cost)}`):null)),
-        open?h(Popover,{id:popId,anchorRef:trigger,label:'\u672c\u4f1a\u8bdd\u6d88\u8d39',onClose:close},
+            ready?h('span',{className:'dsc-pill-sub'},`\u4eca\u65e5 ${costLabel(today)}`):null)),
+        open?h(Popover,{id:popId,anchorRef:trigger,useDocumentPortal,useDocumentViewport,label:'\u672c\u4f1a\u8bdd\u6d88\u8d39',onClose:close},
           h(CostBubble,{ledger,sessionId,readAccountBalance})):null);
     }
     //#endregion
 
     return {inject:['slots','locale','remote','remote.session','configForms'],apply(ctx){
-      const ledger=createLedger(ctx.remote.session);
+      const transport=window.__DSH_TRANSPORT__;
+      const fetchIndex=typeof transport?.fetch==='function'?transport.fetch.bind(transport):globalThis.fetch?.bind(globalThis);
+      const ledger=createLedger(ctx.remote.session,fetchIndex);
       const readAccountBalance=async()=>{
         const account=ctx.get('remote.account');
         if(!account?.getBalance)return {ok:false,reason:'unconfigured'};
-        return normalizeBalance(await account.getBalance({version:hostVersion(globalThis.__DSH_BOOT__),locale:ctx.locale.getSnapshot().active,timezoneOffsetSeconds:-new Date().getTimezoneOffset()*60}));
+        const locale=ctx.locale.getSnapshot().active;
+        const client=ctx.get('accountUi')?.clientMetadata?.(locale) ?? {
+          version:hostVersion(globalThis.__DSH_BOOT__), locale, timezoneOffsetSeconds:-new Date().getTimezoneOffset()*60,
+        };
+        return normalizeBalance(await account.getBalance(client));
       };
       const rateForm=ctx.configForms.get('session-cost');
       let lastRates;
@@ -720,7 +848,8 @@ window.__ModuleLoader__.load({
         const raw=rateForm.getSnapshot().value?.rates??'{}';
         if(raw===lastRates)return;
         lastRates=raw;
-        try{ledger.setRates(parseRates(raw));}catch{ledger.setRates({});}
+        // A profile may have saved an older rates string; defaults still apply.
+        ledger.setRates(effectiveRates(raw));
       };
       ctx.effect(()=>rateForm.subscribe(updateRates));updateRates();
       ctx.effect(()=>()=>ledger.dispose());

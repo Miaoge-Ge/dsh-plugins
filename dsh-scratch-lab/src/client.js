@@ -167,9 +167,10 @@ window.__ModuleLoader__.load({
         const sessions = ctx.get('sessions');
         const uiWorkspace = ctx.get('uiWorkspace');
         const rawForm = ctx.configForms.get('scratch-lab');
+        const unavailableConfig = { status: 'unavailable' };
         const form = rawForm ?? {
           subscribe: () => () => {},
-          getSnapshot: () => ({ status: 'unavailable' }),
+          getSnapshot: () => unavailableConfig,
         };
         const subscribeConfig = notify => form.subscribe(notify);
         const readConfig = () => form.getSnapshot();

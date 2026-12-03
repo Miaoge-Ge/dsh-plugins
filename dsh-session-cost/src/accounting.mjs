@@ -6,16 +6,57 @@ export const PRICE_VERSION = '2026-11-07';
 // version at build time, so the platform sees the real client after upgrades.
 export const hostVersion = boot => {
   const version = boot?.release?.version;
-  return typeof version === 'string' && version ? version : '0.2.2-rc.3';
+  if (typeof version !== 'string' || !version) throw new Error('Harness client version is unavailable');
+  return version;
 };
 export const TARIFFS = {
   'deepseek-flash': { input: 2, cacheRead: .04, cacheWrite: 2, output: 8 },
   'deepseek-v4-pro': { input: 9, cacheRead: .30, cacheWrite: 9, output: 27 },
 };
-// Search and Fetch are separate APIs billed per successful request: 5 CNY /
-// 1000 requests each, so 0.005 CNY per call.
-export const WEB_PRICE = { search: 5 / 1000, fetch: 5 / 1000 };
-const WEB_TOOL_KIND = { web_search: 'search', web_fetch: 'fetch' };
+// Third-party prices are CNY / million tokens and never take the DeepSeek peak
+// multiplier. They ship as defaults so a profile that saved an older rates string
+// still gets them: saved entries are merged over these, never replacing them.
+export const DEFAULT_RATES = {
+  'qwen/qwen3.8-flash': { input: .8, cacheRead: .1, cacheWrite: .8, output: 2.7 },
+  'glm/glm5.3-flash': { input: .8, cacheRead: .23, cacheWrite: .8, output: 2.8 },
+  'xiaomi/mimo-v2.6-pro': { input: 3, cacheRead: .025, cacheWrite: 3, output: 6 },
+  'xiaomi/mimo-v2.6-flash': { input: 1, cacheRead: .02, cacheWrite: 1, output: 2 },
+  'minimax/MiniMax-M3.1-Flash': { input: 1, cacheRead: .1, cacheWrite: 1, output: 4 },
+  'midecode/gpt-6.2-astra': { input: .9792, cacheRead: .049, cacheWrite: 1.224, output: 4.896 },
+  'midecode/gpt-6.1-terra': { input: .17, cacheRead: .0085, cacheWrite: .2125, output: .85 },
+  'midecode/gpt-6.2-sol': { input: .2448, cacheRead: .0122, cacheWrite: .306, output: 1.224 },
+};
+// The same tariffs by exact model id, for a renamed provider route in the same
+// relay. Only an exact id match applies: a model merely containing a known name
+// (or "pro") must stay unpriced instead of inheriting an unrelated price.
+export const KNOWN_MODEL_RATES = {
+  'gpt-6.2-astra': DEFAULT_RATES['midecode/gpt-6.2-astra'],
+  'gpt-6.1-terra': DEFAULT_RATES['midecode/gpt-6.1-terra'],
+  'gpt-6.2-sol': DEFAULT_RATES['midecode/gpt-6.2-sol'],
+};
+const DEEPSEEK_PROVIDER = /^(deepseek|deepseek-account|deepseek-official)$/i;
+const cloneRates = rates => Object.fromEntries(Object.entries(rates).map(([key, rate]) => [key, {...rate}]));
+// User values win; defaults fill every key the saved profile never mentions.
+export const mergeRates = userRates => ({...cloneRates(DEFAULT_RATES), ...cloneRates(userRates ?? {})});
+// One parse for both the panel and the host: a saved string may predate the
+// current defaults, and an unreadable string must not hide the built-in prices.
+export function effectiveRates(raw) {
+  let saved = {};
+  try { saved = parseRates(raw); } catch {}
+  return mergeRates(saved);
+}
+export const knownModelRate = model => KNOWN_MODEL_RATES[String(model ?? '').toLowerCase()];
+export const isDeepSeekRoute = provider => DEEPSEEK_PROVIDER.test(provider);
+// rc.5 persists tool outcomes, but not the selected Search/Fetch provider.
+// Deduplicate exactly as dsh-tool-web does, then discard the query text.
+function queryCount(raw) {
+  try {
+    const args = JSON.parse(raw);
+    if (Array.isArray(args.queries) && args.queries.length && args.queries.every(q => typeof q === 'string' && q.trim())) return new Set(args.queries).size;
+    if (typeof args.query === 'string' && args.query.trim()) return 1; // older logs
+  } catch {}
+  return null;
+}
 const HOLIDAYS = [['01-01','01-03'],['02-15','02-23'],['04-04','04-06'],['05-01','05-05'],['06-19','06-21'],['09-25','09-27'],['10-01','10-07']];
 export const dateKey = time => new Date(time + 8 * 3600000).toISOString().slice(0, 10);
 export const addDays = (key, days) => new Date(Date.parse(`${key}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -68,9 +109,13 @@ export function parseRates(text) {
 export function priceRecord(record, rates = {}) {
   const key = `${record.provider}/${record.model}`;
   const custom = Object.hasOwn(rates,key) ? rates[key] : undefined;
-  const tariff = custom ?? tariffFor(record.model, record.provider);
+  const builtin = tariffFor(record.model, record.provider);
+  // A renamed provider route keeps its price only through an exact model id;
+  // DeepSeek routes never borrow a third-party tariff.
+  const known = custom === undefined && builtin === undefined && !isDeepSeekRoute(record.provider) ? knownModelRate(record.model) : undefined;
+  const tariff = custom ?? known ?? builtin;
   if (!tariff || !Number.isFinite(record.time)) return null;
-  const multiplier = custom || isPeak(record.time) ? 1 : .5;
+  const multiplier = custom || known || isPeak(record.time) ? 1 : .5;
   return Object.fromEntries(['input','cacheRead','cacheWrite','output'].map(key => [key, record.tokens[key] * tariff[key] * multiplier / 1e6]));
 }
 // Keep accounting metadata only: no prompts, responses, paths or credentials.
@@ -94,9 +139,15 @@ export function compactEvent(event) {
   if (type === 'request/context') return {type,seq,time,data:{provider:data.provider,model:data.model}};
   if (type === 'step/start' || type === 'llm/retry-started') return {type,seq,time,data:{turn:data.turn,step:data.step}};
   if (type === 'session/end-seed') return {type,seq,time,data:{inherited:data.inherited}};
-  // Web tools: the tool NAME and its outcome are enough to bill the request;
-  // the query, URL and page body never enter the ledger.
-  if (type === 'tool/call') return {type,seq,time,data:{callId:data.callId,name:data.name}};
+  if (type === 'web/deepseek-search-llm-request') {
+    // Logged before dispatch. max_tokens and max_uses are limits, not usage.
+    return {type,seq,time,data:{model:data.body?.model}};
+  }
+  if (type === 'tool/call') {
+    if (data.name !== 'web_search' && data.name !== 'web_fetch') return null;
+    return {type,seq,time,data:{callId:data.callId,tool:data.name === 'web_search' ? 'search' : 'fetch',
+      queries:data.name === 'web_search' ? queryCount(data.arguments) : null}};
+  }
   if (type === 'tool/result') {
     const message = data.message ?? {};
     return {type,seq,time,data:{callId:message.toolCallId ?? message.source?.callId,failed:message.isError === true}};
@@ -116,9 +167,13 @@ export function foldEvents(events, sessionId) {
       stepKey = key; started = e.time; continue;
     }
     if (e.seq <= inherited) continue;
+    if (e.type === 'web/deepseek-search-llm-request') {
+      const id = `${sessionId}:messages-search:${e.seq}`;
+      rows.set(id,{id,sessionId,time:e.time,provider:'deepseek-messages-search',model:d.model ?? 'unknown',invalid:true});
+      continue;
+    }
     if (e.type === 'tool/call') {
-      const kind = WEB_TOOL_KIND[d.name];
-      if (kind && typeof d.callId === 'string') web.set(d.callId, {id:`${sessionId}:web:${d.callId}`,sessionId,kind:'web',tool:kind,time:e.time,failed:false,settled:false});
+      web.set(d.callId,{id:`${sessionId}:web:${d.callId}`,sessionId,kind:'web',tool:d.tool,queries:d.queries,time:e.time});
       continue;
     }
     if (e.type === 'tool/result') {const call = web.get(d.callId); if (call) {call.settled=true;call.failed=d.failed;} continue;}
@@ -145,19 +200,19 @@ export function foldEvents(events, sessionId) {
 const hourOf = time => new Date(time + 8 * 3600000).getUTCHours();
 export function summarize(records, {day, month, sessionId, hour} = {}, rates = {}) {
   const rows = records.filter(r => (!day || dateKey(r.time) === day) && (!month || dateKey(r.time).startsWith(month)) && (!sessionId || r.sessionId === sessionId) && (hour === undefined || hourOf(r.time) === hour));
-  const empty = () => ({cost:0,input:0,cacheRead:0,cacheWrite:0,output:0,totalTokens:0,calls:0,unpriced:0,invalid:0,durationMs:0,tpsOutput:0,tps:null,cacheRate:0,costs:{input:0,cacheRead:0,cacheWrite:0,output:0,web:0},web:{search:0,fetch:0,requests:0,cost:0}});
+  const empty = () => ({cost:0,input:0,cacheRead:0,cacheWrite:0,output:0,totalTokens:0,calls:0,unpriced:0,invalid:0,durationMs:0,tpsOutput:0,tps:null,cacheRate:0,costs:{input:0,cacheRead:0,cacheWrite:0,output:0},web:{search:0,fetch:0,requests:0,queries:0,unknownBatches:0}});
   const total = empty(), models = new Map(), days = new Map();
   for (const row of rows) {
     const day = dateKey(row.time);
     if (!days.has(day)) days.set(day, {...empty(),day});
     if (row.kind === 'web') {
-      const price = WEB_PRICE[row.tool] ?? 0;
       for (const target of [total, days.get(day)]) {
-        target.web[row.tool] += 1;
-        target.web.requests += 1;
-        target.web.cost += price;
-        target.cost += price;
-        target.costs.web += price;
+        target.web[row.tool]++;
+        target.web.requests++; // successful tool invocations, including batches
+        if (row.tool === 'search') {
+          if (row.queries == null) target.web.unknownBatches++;
+          else target.web.queries += row.queries;
+        }
       }
       continue;
     }
@@ -184,9 +239,22 @@ export function summarize(records, {day, month, sessionId, hour} = {}, rates = {
   }
   return {...total,models:[...models.values()].sort((a,b)=>b.cost-a.cost),days:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day))};
 }
+export function pricingStatus(summary) {
+  const missing = summary.invalid + summary.unpriced;
+  if (!missing && !summary.web.requests) return 'complete';
+  return missing < summary.calls ? 'partial' : 'unknown';
+}
 export function toCSV(summary) {
   const cell = value => '"' + String(typeof value === 'string' && /^[=+@\-\t\r]/.test(value) ? "'" + value : value).replaceAll('"','""') + '"';
-  const web = summary.web?.requests ? [['deepseek-web','search+fetch',summary.web.requests,0,0,0,0,0,summary.web.cost.toFixed(6),0,0]] : [];
-  const rows = [['provider','model','calls','input_tokens','cache_read_tokens','cache_write_tokens','output_tokens','total_tokens','cost_cny','unpriced_calls','invalid_calls'], ...summary.models.map(m=>[m.provider,m.model,m.calls,m.input,m.cacheRead,m.cacheWrite,m.output,m.totalTokens,m.cost.toFixed(6),m.unpriced,m.invalid]), ...web];
+  const rows = [['provider','model','calls','input_tokens','cache_read_tokens','cache_write_tokens','output_tokens','total_tokens','cost_cny','unpriced_calls','invalid_calls','known_search_queries','unknown_query_batches','pricing_status']];
+  for (const m of summary.models) {
+    rows.push([m.provider,m.model,m.calls,m.input,m.cacheRead,m.cacheWrite,m.output,m.totalTokens,
+      m.invalid + m.unpriced === m.calls ? '' : m.cost.toFixed(6),m.unpriced,m.invalid,'','',pricingStatus(m)]);
+  }
+  for (const kind of ['search','fetch']) {
+    const calls = summary.web[kind];
+    if (calls) rows.push(['provider-unknown',`web_${kind}`,calls,'','','','','','',calls,0,
+      kind === 'search' ? summary.web.queries : '', kind === 'search' ? summary.web.unknownBatches : '','unknown']);
+  }
   return '\uFEFF' + rows.map(r=>r.map(cell).join(',')).join('\r\n');
 }

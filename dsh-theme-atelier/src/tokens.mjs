@@ -42,10 +42,10 @@ export function paletteTokens(p, dark) {
   set('alias-bg-layer-2 alias-bg-overlay specific-menu menu-surface-fill alias-menu-group-header-fill', p.raised);
   set('alias-bg-layer-3 alias-bg-module-platform alias-bg-multi-select specific-selector specific-tip alias-button-floating-hover alias-interactive-bg-hover-solid', p.soft);
 
-  // Type. Primary and secondary are deliberately close in value; the page
-  // stays readable in long sessions without grey-on-grey captions.
+  // The three text steps remain opaque even on tinted sidebars and popovers.
   set('alias-label-primary alias-label-primary-bluish alias-brand-text alias-menu-icon alias-label-document-preview', p.text);
-  set('alias-label-secondary alias-label-primary-dimmed alias-label-tertiary alias-label-caption', p.muted);
+  set('alias-label-secondary alias-label-primary-dimmed', mix(p.muted, p.text, .30));
+  set('alias-label-tertiary alias-label-caption', p.muted);
 
   // Accent and its controls. Hover is derived from the accent itself so every
   // palette keeps a believable pressed state instead of a flat fill.
@@ -55,12 +55,17 @@ export function paletteTokens(p, dark) {
   // Inverted text sits on the inverse neutral surface, not the brand surface.
   set('alias-label-primary-inverted', p.bg);
   set('alias-brand-primary-invert', p.text);
-  set('alias-border-l1 alias-border-l2 alias-border-l2-darkmode-thin alias-border-l3 alias-border-l4 alias-button-ghost-active-border elevation-stroke-color', p.line);
+  set('alias-border-l1 alias-border-l2-darkmode-thin elevation-stroke-color', p.line);
+  set('alias-border-l2 alias-button-ghost-active-border', mix(p.line, p.muted, .22));
+  set('alias-border-l3', mix(p.line, p.muted, .40));
+  set('alias-border-l4', mix(p.line, p.muted, .62));
 
   // Interaction fills: a whisper of accent, never a wash of color.
-  set('alias-button-primary-dimmed alias-button-elevated-fill alias-button-ghost-active-fill alias-button-ghost-active-hover', p.soft);
+  set('alias-button-primary-dimmed alias-button-ghost-active-fill', p.soft);
+  set('alias-button-elevated-fill', p.raised);
+  set('alias-button-ghost-active-hover', mix(p.soft, p.accent, .045));
   set('alias-interactive-bg-hover', p.accent + (dark ? '1c' : '0f'));
-  set('alias-interactive-bg-active alias-interactive-bg-hover-accent', p.accent + '2b');
+  set('alias-interactive-bg-active alias-interactive-bg-hover-accent', p.accent + (dark ? '25' : '15'));
   set('alias-bg-document-selection', p.accent + '33');
   set('alias-state-business-tertiary specific-bubble specific-bubble-highlight specific-sidebar-nav-item-active-accent', p.soft);
 
@@ -68,14 +73,14 @@ export function paletteTokens(p, dark) {
   // surface tokens. Without these the new surfaces keep the native palette and
   // a chosen theme stops at the older controls.
   set('alias-card-fill', p.surface);
-  set('alias-card-fill-hover', p.soft);
+  set('alias-card-fill-hover', mix(p.surface, p.soft, .70));
   set('alias-card-tile-fill', p.soft);
   set('alias-border-selected', p.accent);
   set('alias-label-on-color', p.onAccent);
   set('alias-hovercard-bg', p.raised);
   set('alias-hovercard-label-primary', p.text);
-  set('alias-hovercard-label-secondary', p.muted);
-  set('alias-hovercard-label-tertiary', p.muted + 'cc');
+  set('alias-hovercard-label-secondary', mix(p.muted, p.text, .30));
+  set('alias-hovercard-label-tertiary', p.muted);
   // The light toast sits on the inverted `alias-toast-bg` (the primary text
   // colour), so its action uses the on-accent foreground instead of the accent.
   set('alias-toast-action', dark ? p.accent : p.onAccent);
@@ -104,8 +109,9 @@ export function paletteTokens(p, dark) {
 
   // Code and quoting materials.
   set('alias-markdown-code-block alias-markdown-inline-code specific-login-input', p.code);
-  set('alias-markdown-code-block-banner', mix(p.code, dark ? '#ffffff' : '#000000', 0.05));
-  set('alias-markdown-citation alias-markdown-tag alias-markdown-placeholder alias-markdown-code-segment-selected alias-markdown-code-segment-unselected', p.soft);
+  set('alias-markdown-code-block-banner', mix(p.code, p.line, .27));
+  set('alias-markdown-citation alias-markdown-tag alias-markdown-placeholder alias-markdown-code-segment-selected', p.soft);
+  set('alias-markdown-code-segment-unselected', p.code);
 
   // Chrome details.
   set('alias-scrollbar-bg-l1 alias-scrollbar-bg-l2', p.muted + '4d');
@@ -132,13 +138,19 @@ export function compileTheme(theme, signature = true) {
   const light = paletteTokens(theme.light, false), dark = paletteTokens(theme.dark, true);
   const tokens = Object.fromEntries(Object.keys(light).map(key => [key, { light: light[key], dark: dark[key] }]));
   if (signature) {
-    // Each new design language changes existing public surfaces as well as
-    // colour: quiet tonal panels, a structured studio, soft layers, or rules.
+    // Small differences in elevation, edge and type belong to each material.
+    // Shadow geometry is in CSS pixels; tint and intensity follow the scheme.
     const treatments = {
-      botanical: { sidebar: .10, card: .05, input: .05, border: .08, heading: '600', shadow: '0 8px 24px #00000024' },
-      studio: { sidebar: .025, card: .02, input: .015, border: .32, heading: '650', shadow: '0 2px 0 #00000038' },
-      soft: { sidebar: .10, card: .08, input: .07, border: .04, heading: '600', shadow: '0 12px 32px #00000030' },
-      classic: { sidebar: .06, card: .025, input: .025, border: .30, heading: '700', shadow: '0 3px 0 #00000040' },
+      minimal:   { sidebar: .03, card: .01, input: .02, border: .10, heading: '650', shadows: ['0 1px 2px', '0 2px 5px', '0 5px 12px'] },
+      editorial: { sidebar: .02, card: .01, input: .02, border: .13, heading: '600', shadows: ['0 1px 0', '0 2px 1px', '1px 4px 6px'] },
+      glass:     { sidebar: .04, card: .02, input: .03, border: .04, heading: '600', shadows: ['0 2px 5px', '0 5px 14px', '0 10px 25px'] },
+      organic:   { sidebar: .04, card: .02, input: .03, border: .08, heading: '600', shadows: ['0 1px 3px', '0 3px 9px', '0 6px 18px'] },
+      geometric: { sidebar: .02, card: .01, input: .02, border: .16, heading: '700', shadows: ['0 1px 0', '1px 2px 0', '2px 3px 0'] },
+      terminal:  { sidebar: .03, card: .01, input: .025, border: .12, heading: '650', shadows: ['0 1px 0', '0 2px 2px', '0 4px 7px'] },
+      botanical: { sidebar: .045, card: .03, input: .025, border: .08, heading: '600', shadows: ['0 2px 4px', '0 4px 10px', '0 8px 20px'] },
+      studio:    { sidebar: .035, card: .02, input: .025, border: .14, heading: '650', shadows: ['0 1px 1px', '0 2px 3px', '0 4px 10px'] },
+      soft:      { sidebar: .04, card: .03, input: .03, border: .04, heading: '600', shadows: ['0 2px 6px', '0 5px 16px', '0 10px 28px'] },
+      classic:   { sidebar: .025, card: .02, input: .025, border: .15, heading: '700', shadows: ['0 1px 0', '0 2px 2px', '1px 4px 6px'] },
     };
     const treatment = treatments[theme.design];
     if (treatment) {
@@ -148,10 +160,11 @@ export function compileTheme(theme, signature = true) {
         tokens['--dsw-alias-card-fill'][mode] = mix(p.surface, p.accent, treatment.card);
         tokens['--dsw-specific-input-major'][mode] = mix(p.surface, p.accent, treatment.input);
         tokens['--dsw-elevation-stroke-color'][mode] = mix(p.line, p.text, treatment.border);
-        for (const level of ['lv1', 'lv2', 'lv3']) {
-          const key = `--dsw-shadow-${level}`;
+        for (const [index, geometry] of treatment.shadows.entries()) {
+          const key = `--dsw-shadow-lv${index + 1}`;
+          const ink = mode === 'light' ? p.text + '24' : mix(p.bg, '#000000', .60) + '85';
           tokens[key] ??= {};
-          tokens[key][mode] = treatment.shadow;
+          tokens[key][mode] = `${geometry} ${ink}`;
         }
         tokens['--dsw-alias-border-l1'][mode] = mix(p.line, p.text, treatment.border);
         for (const level of [1, 2, 3]) {

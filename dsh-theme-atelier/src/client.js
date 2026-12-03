@@ -61,107 +61,113 @@ window.__ModuleLoader__.load({
       };
     }
 
-    // A compact conversation makes the palette's hierarchy legible at a glance.
+    const choices = [NATIVE, ...themes];
+    const labelOf = (id, t) => t(id === 'native' ? 'native' : `${id}.name`);
+    const selectTheme = snapshot => snapshot;
+
     function ThemePreview({ theme, scheme, signature, t }) {
-      return h('span', { className: `at-stage at-design-${theme.design}`, style: previewStyle(theme[scheme], theme, scheme, signature), 'aria-hidden': true },
-        h('span', { className: 'at-workspace' },
-          h('span', { className: 'at-rail' },
-            h('span', { className: 'at-rail-brand' }, h('span', { className: 'at-rail-mark' }), 'atelier'),
-            h('span', { className: 'at-rail-new' }, '+ ', t('previewNew')),
-            h('span', { className: 'at-rail-label' }, t('previewRecent')),
-            h('span', { className: 'at-rail-active' }, t('previewChat')),
-            h('span', { className: 'at-rail-item' }, t('previewNotes'))),
-          h('span', { className: 'at-main' },
-            h('span', { className: 'at-main-toolbar' }, t('previewChat'), h('span', { className: 'at-toolbar-dot' }, '···')),
-            h('span', { className: 'at-preview-content' },
-              h('span', { className: 'at-prompt' }, t('previewPrompt')),
-              h('span', { className: 'at-answer' },
-                h('span', { className: 'at-answer-mark' }, '✳'),
-                h('span', { className: 'at-answer-body' },
-                  h('span', { className: 'at-answer-title' }, t('previewAnswer')),
-                  h('span', { className: 'at-code' }, h('span', null, 'const '), 'theme = ', h('b', null, '"', theme.id, '"')))),
-              h('span', { className: 'at-composer' }, t('previewInput'), h('span', { className: 'at-cta' }, '↑'))))));
+      return h('div', { className: 'at-specimen', style: previewStyle(theme[scheme], theme, scheme, signature),
+        role: 'img', 'aria-label': `${t('preview')}, ${labelOf(theme.id, t)}, ${t(scheme)}` },
+        h('div', { className: 'at-preview-bar' }, h(PaletteMark, { size: 14 }), t('previewChat')),
+        h('div', { className: 'at-preview-body' },
+          h('div', { className: 'at-prompt' }, t('previewPrompt')),
+          h('div', { className: 'at-response' },
+            h('strong', null, t('previewAnswer')),
+            h('code', null, h('b', null, 'const'), ' theme = ', h('span', null, `"${theme.id}"`))),
+          h('div', { className: 'at-composer' }, t('previewInput'), h('span', null, '↑'))));
     }
 
-    function ThemeCard({ theme, scheme, signature, label, applied, disabled, onPick, t }) {
-      return h('button', {
-        type: 'button', className: 'at-card', 'aria-pressed': applied, disabled,
-        'aria-label': `${label}${applied ? ` · ${t('applied')}` : ''}`,
-        onClick: () => onPick(theme.id),
-      },
-        h(ThemePreview, { theme, scheme, signature, t }),
-        h('span', { className: 'at-card-info' },
-          h('span', { className: 'at-card-name' }, label),
-          applied ? h('span', { className: 'at-applied' }, h(CheckMark), t('applied')) : null));
+    function Picker({ draft, applied, scheme, browse, busy, t }) {
+      const browseEdge = event => {
+        if (event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        const id = (event.key === 'Home' ? choices[0] : choices[choices.length - 1]).id;
+        const input = Array.from(event.currentTarget.form.elements).find(item => item.type === 'radio' && item.value === id);
+        input?.focus();
+        browse(id);
+      };
+      return h('div', { className: 'at-picker' },
+        h('form', { className: 'at-rail', onSubmit: event => event.preventDefault() },
+          h('fieldset', { disabled: busy },
+            h('legend', null, t('collection')),
+            choices.map(theme => h('label', { key: theme.id, className: 'at-chip' },
+              h('input', { name: 'atelier-preview', type: 'radio', value: theme.id, checked: theme.id === draft,
+                onChange: () => browse(theme.id), onKeyDown: browseEdge }),
+              h('span', { className: 'at-chip-face' },
+                h('span', { className: 'at-swatch', 'aria-hidden': true, style: {
+                  '--sample-bg': theme[scheme].bg, '--sample-soft': theme[scheme].soft, '--sample-ink': theme[scheme].accent,
+                } }),
+                h('span', { className: 'at-chip-name' }, labelOf(theme.id, t)),
+                theme.id === applied ? h('span', { className: 'at-chip-check' }, h(CheckMark), h('span', { className: 'at-sr' }, t('applied'))) : null))))),
+        h('label', { className: 'at-select' }, t('collection'),
+          h('select', { value: draft, disabled: busy, onChange: event => browse(event.target.value) },
+            choices.map(theme => h('option', { key: theme.id, value: theme.id },
+              labelOf(theme.id, t) + (theme.id === applied ? ` (${t('applied')})` : ''))))));
     }
 
-    function Atelier({ t, useSettings, useTheme, save, setMode, compatible }) {
-      const settings = useSettings(), current = useTheme();
-      const [pending, setPending] = React.useState(false), [message, setMessage] = React.useState('');
+    function ModeGroup({ label, modes, value, choose, disabled, t }) {
+      return h('div', { className: 'at-segment', role: 'group', 'aria-label': label },
+        modes.map(mode => h('button', { key: mode, type: 'button', 'aria-pressed': value === mode,
+          disabled, onClick: () => choose(mode) }, t(mode))));
+    }
+
+    function Atelier({ t, useSettings, useTheme, useLegacyTheme, save, setMode, compatible }) {
+      const readTheme = useTheme ?? useLegacyTheme;
+      const settings = useSettings(), current = readTheme(selectTheme);
       const value = settings.value ?? {};
+      const applied = choices.find(theme => theme.id === value.theme)?.id ?? 'native';
+      const [draft, setDraft] = React.useState(null);
+      const [previewMode, setPreviewMode] = React.useState('follow');
+      const [pending, setPending] = React.useState(false);
+      const [message, setMessage] = React.useState('');
       const scheme = current?.active?.colorScheme === 'dark' ? 'dark' : 'light';
-      const selected = themes.find(theme => theme.id === value.theme);
-      const locked = pending || settings.status !== 'ready' || !settings.writable || !compatible;
-      const run = async operation => {
+      const previewScheme = previewMode === 'follow' ? scheme : previewMode;
+      const theme = choices.find(choice => choice.id === (draft ?? applied)) ?? NATIVE;
+      const ready = settings.status === 'ready';
+      const locked = pending || !ready || !settings.writable || !compatible;
+      const alreadyApplied = ready && theme.id === applied;
+      const run = async (operation, onAccepted) => {
+        if (locked) return;
         setPending(true); setMessage('');
-        try { setMessage(t(await operation() ? 'saved' : 'saveError')); }
-        catch { setMessage(t('saveError')); }
+        try {
+          const accepted = await operation();
+          if (accepted) onAccepted?.();
+          setMessage(accepted ? 'saved' : 'saveError');
+        } catch { setMessage('saveError'); }
         finally { setPending(false); }
       };
-      const currentPalette = selected ? selected[scheme] : NATIVE[scheme];
-      const currentLabel = selected ? t(`${selected.id}.name`) : t('native');
-      const choices = [...themes, NATIVE];
-
-      return h('section', { className: 'at-page', 'aria-label': t('title'), 'aria-busy': pending },
-        h('header', { className: 'at-head' },
-          h('div', { className: 'at-head-copy' },
-            h('h1', null, t('title')),
-            h('p', { className: 'at-subtitle' }, t('subtitle')),
-            h('p', { className: 'at-current' },
-              h('i', { style: { background: currentPalette.accent }, 'aria-hidden': true }),
-              `${t('current')} · ${currentLabel} · ${t(scheme)}`))),
-
+      const browse = id => { setDraft(id); setMessage(''); };
+      const feedback = h('p', { className: 'at-status', role: message === 'saveError' ? 'alert' : 'status' },
+        pending ? t('saving') : message ? t(message) : '');
+      return h('section', { className: 'at-page', 'aria-label': t('title') },
+        h('header', { className: 'at-head' }, h('h1', null, t('title'))),
         !compatible ? h('p', { className: 'at-note', role: 'alert' }, t('unsupported')) : null,
-        settings.status !== 'ready' ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
-        settings.status === 'ready' && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
-
-        h('section', { className: 'at-gallery', 'aria-label': t('collection') },
-          h('div', { className: 'at-section-head' }, h('h2', null, t('collection'))),
-          h('div', { className: 'at-grid' }, choices.map(theme => {
-            const label = theme.id === 'native' ? t('native') : t(`${theme.id}.name`);
-            return h(ThemeCard, {
-              key: theme.id, theme, scheme, signature: value.signature !== false, label, t,
-              applied: value.theme === theme.id,
-              disabled: locked,
-              onPick: id => run(() => save('theme', id)),
-            });
-          }))),
-
-        h('section', { className: 'at-settings', 'aria-labelledby': 'at-settings-title' },
-          h('div', { className: 'at-section-head' },
-            h('h2', { id: 'at-settings-title' }, t('makeItYours'))),
-          h('div', { className: 'at-panel' },
-            h('div', { className: 'at-row' },
-              h('div', { className: 'at-row-copy' },
-                h('h3', null, t('appearance')),
-                h('p', null, t('appearanceDescription'))),
-              h('div', { className: 'at-segment', role: 'group', 'aria-label': t('appearance') },
-                ['light', 'dark', 'system'].map(mode => h('button', {
-                  key: mode, type: 'button', 'aria-pressed': current?.preference === mode, disabled: locked,
-                  onClick: () => run(() => setMode(mode)),
-                }, t(mode))))),
-            h('div', { className: 'at-row' },
-              h('div', { className: 'at-row-copy' },
-                h('h3', null, t('signature')),
-                h('p', null, t('signatureDescription'))),
-              h('button', {
-                type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
-                'aria-checked': value.signature !== false, disabled: locked,
-                onClick: () => run(() => save('signature', value.signature === false)),
-              }, h('span'))))),
-
-        h('p', { className: 'at-foot' }, t('footer')),
-        h('p', { className: 'at-status', role: 'status', 'aria-live': 'polite' }, pending ? t('saving') : message));
+        !ready ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
+        ready && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
+        h('div', { className: 'at-gallery' },
+          h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy: pending, t }),
+          h('div', { className: 'at-proof' },
+            h('div', { className: 'at-proof-head' }, h('h2', null, labelOf(theme.id, t)),
+              h('div', { className: 'at-preview-controls' }, h('span', null, t('previewMode')),
+                h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode, choose: setPreviewMode, t }))),
+            h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
+            h('div', { className: 'at-apply-row' },
+              h('p', { className: 'at-current' }, t('current'), ' ', h('b', null, ready ? labelOf(applied, t) : '—')),
+              h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
+                onClick: () => run(() => save('theme', theme.id), () => setDraft(null)) },
+              alreadyApplied ? h(CheckMark) : null, t(alreadyApplied ? 'applied' : 'apply'))))),
+        feedback,
+        h('section', { className: 'at-settings', 'aria-label': t('makeItYours') },
+          h('h2', null, t('makeItYours')),
+          h('div', { className: 'at-row' },
+            h('h3', null, t('appearance')),
+            h(ModeGroup, { label: t('appearance'), modes: ['light', 'dark', 'system'], value: current?.preference,
+              disabled: locked, choose: mode => run(() => setMode(mode)), t })),
+          h('div', { className: 'at-row' },
+            h('div', null, h('h3', null, t('signature')), h('p', null, t('signatureDescription'))),
+            h('button', { type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
+              'aria-checked': value.signature !== false, disabled: locked,
+              onClick: () => run(() => save('signature', value.signature === false)) }, h('span')))));
     }
 
     return {
@@ -192,7 +198,7 @@ window.__ModuleLoader__.load({
         const actions = {
           compatible,
           useSettings: () => React.useSyncExternalStore(subscribeForm, getForm, getForm),
-          useTheme: () => React.useSyncExternalStore(subscribeTheme, getTheme, getTheme),
+          useLegacyTheme: () => React.useSyncExternalStore(subscribeTheme, getTheme, getTheme),
           save: (field, value) => form.set(field, value),
           // Use the native settings queue so failures reach this panel and every
           // Appearance control follows the same accepted preference.

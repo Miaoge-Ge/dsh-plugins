@@ -12,16 +12,57 @@ const PRICE_VERSION = '2026-11-07';
 // version at build time, so the platform sees the real client after upgrades.
 const hostVersion = boot => {
   const version = boot?.release?.version;
-  return typeof version === 'string' && version ? version : '0.2.2-rc.3';
+  if (typeof version !== 'string' || !version) throw new Error('Harness client version is unavailable');
+  return version;
 };
 const TARIFFS = {
   'deepseek-flash': { input: 2, cacheRead: .04, cacheWrite: 2, output: 8 },
   'deepseek-v4-pro': { input: 9, cacheRead: .30, cacheWrite: 9, output: 27 },
 };
-// Search and Fetch are separate APIs billed per successful request: 5 CNY /
-// 1000 requests each, so 0.005 CNY per call.
-const WEB_PRICE = { search: 5 / 1000, fetch: 5 / 1000 };
-const WEB_TOOL_KIND = { web_search: 'search', web_fetch: 'fetch' };
+// Third-party prices are CNY / million tokens and never take the DeepSeek peak
+// multiplier. They ship as defaults so a profile that saved an older rates string
+// still gets them: saved entries are merged over these, never replacing them.
+const DEFAULT_RATES = {
+  'qwen/qwen3.8-flash': { input: .8, cacheRead: .1, cacheWrite: .8, output: 2.7 },
+  'glm/glm5.3-flash': { input: .8, cacheRead: .23, cacheWrite: .8, output: 2.8 },
+  'xiaomi/mimo-v2.6-pro': { input: 3, cacheRead: .025, cacheWrite: 3, output: 6 },
+  'xiaomi/mimo-v2.6-flash': { input: 1, cacheRead: .02, cacheWrite: 1, output: 2 },
+  'minimax/MiniMax-M3.1-Flash': { input: 1, cacheRead: .1, cacheWrite: 1, output: 4 },
+  'midecode/gpt-6.2-astra': { input: .9792, cacheRead: .049, cacheWrite: 1.224, output: 4.896 },
+  'midecode/gpt-6.1-terra': { input: .17, cacheRead: .0085, cacheWrite: .2125, output: .85 },
+  'midecode/gpt-6.2-sol': { input: .2448, cacheRead: .0122, cacheWrite: .306, output: 1.224 },
+};
+// The same tariffs by exact model id, for a renamed provider route in the same
+// relay. Only an exact id match applies: a model merely containing a known name
+// (or "pro") must stay unpriced instead of inheriting an unrelated price.
+const KNOWN_MODEL_RATES = {
+  'gpt-6.2-astra': DEFAULT_RATES['midecode/gpt-6.2-astra'],
+  'gpt-6.1-terra': DEFAULT_RATES['midecode/gpt-6.1-terra'],
+  'gpt-6.2-sol': DEFAULT_RATES['midecode/gpt-6.2-sol'],
+};
+const DEEPSEEK_PROVIDER = /^(deepseek|deepseek-account|deepseek-official)$/i;
+const cloneRates = rates => Object.fromEntries(Object.entries(rates).map(([key, rate]) => [key, {...rate}]));
+// User values win; defaults fill every key the saved profile never mentions.
+const mergeRates = userRates => ({...cloneRates(DEFAULT_RATES), ...cloneRates(userRates ?? {})});
+// One parse for both the panel and the host: a saved string may predate the
+// current defaults, and an unreadable string must not hide the built-in prices.
+function effectiveRates(raw) {
+  let saved = {};
+  try { saved = parseRates(raw); } catch {}
+  return mergeRates(saved);
+}
+const knownModelRate = model => KNOWN_MODEL_RATES[String(model ?? '').toLowerCase()];
+const isDeepSeekRoute = provider => DEEPSEEK_PROVIDER.test(provider);
+// rc.5 persists tool outcomes, but not the selected Search/Fetch provider.
+// Deduplicate exactly as dsh-tool-web does, then discard the query text.
+function queryCount(raw) {
+  try {
+    const args = JSON.parse(raw);
+    if (Array.isArray(args.queries) && args.queries.length && args.queries.every(q => typeof q === 'string' && q.trim())) return new Set(args.queries).size;
+    if (typeof args.query === 'string' && args.query.trim()) return 1; // older logs
+  } catch {}
+  return null;
+}
 const HOLIDAYS = [['01-01','01-03'],['02-15','02-23'],['04-04','04-06'],['05-01','05-05'],['06-19','06-21'],['09-25','09-27'],['10-01','10-07']];
 const dateKey = time => new Date(time + 8 * 3600000).toISOString().slice(0, 10);
 const addDays = (key, days) => new Date(Date.parse(`${key}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -74,9 +115,13 @@ function parseRates(text) {
 function priceRecord(record, rates = {}) {
   const key = `${record.provider}/${record.model}`;
   const custom = Object.hasOwn(rates,key) ? rates[key] : undefined;
-  const tariff = custom ?? tariffFor(record.model, record.provider);
+  const builtin = tariffFor(record.model, record.provider);
+  // A renamed provider route keeps its price only through an exact model id;
+  // DeepSeek routes never borrow a third-party tariff.
+  const known = custom === undefined && builtin === undefined && !isDeepSeekRoute(record.provider) ? knownModelRate(record.model) : undefined;
+  const tariff = custom ?? known ?? builtin;
   if (!tariff || !Number.isFinite(record.time)) return null;
-  const multiplier = custom || isPeak(record.time) ? 1 : .5;
+  const multiplier = custom || known || isPeak(record.time) ? 1 : .5;
   return Object.fromEntries(['input','cacheRead','cacheWrite','output'].map(key => [key, record.tokens[key] * tariff[key] * multiplier / 1e6]));
 }
 // Keep accounting metadata only: no prompts, responses, paths or credentials.
@@ -100,9 +145,15 @@ function compactEvent(event) {
   if (type === 'request/context') return {type,seq,time,data:{provider:data.provider,model:data.model}};
   if (type === 'step/start' || type === 'llm/retry-started') return {type,seq,time,data:{turn:data.turn,step:data.step}};
   if (type === 'session/end-seed') return {type,seq,time,data:{inherited:data.inherited}};
-  // Web tools: the tool NAME and its outcome are enough to bill the request;
-  // the query, URL and page body never enter the ledger.
-  if (type === 'tool/call') return {type,seq,time,data:{callId:data.callId,name:data.name}};
+  if (type === 'web/deepseek-search-llm-request') {
+    // Logged before dispatch. max_tokens and max_uses are limits, not usage.
+    return {type,seq,time,data:{model:data.body?.model}};
+  }
+  if (type === 'tool/call') {
+    if (data.name !== 'web_search' && data.name !== 'web_fetch') return null;
+    return {type,seq,time,data:{callId:data.callId,tool:data.name === 'web_search' ? 'search' : 'fetch',
+      queries:data.name === 'web_search' ? queryCount(data.arguments) : null}};
+  }
   if (type === 'tool/result') {
     const message = data.message ?? {};
     return {type,seq,time,data:{callId:message.toolCallId ?? message.source?.callId,failed:message.isError === true}};
@@ -122,9 +173,13 @@ function foldEvents(events, sessionId) {
       stepKey = key; started = e.time; continue;
     }
     if (e.seq <= inherited) continue;
+    if (e.type === 'web/deepseek-search-llm-request') {
+      const id = `${sessionId}:messages-search:${e.seq}`;
+      rows.set(id,{id,sessionId,time:e.time,provider:'deepseek-messages-search',model:d.model ?? 'unknown',invalid:true});
+      continue;
+    }
     if (e.type === 'tool/call') {
-      const kind = WEB_TOOL_KIND[d.name];
-      if (kind && typeof d.callId === 'string') web.set(d.callId, {id:`${sessionId}:web:${d.callId}`,sessionId,kind:'web',tool:kind,time:e.time,failed:false,settled:false});
+      web.set(d.callId,{id:`${sessionId}:web:${d.callId}`,sessionId,kind:'web',tool:d.tool,queries:d.queries,time:e.time});
       continue;
     }
     if (e.type === 'tool/result') {const call = web.get(d.callId); if (call) {call.settled=true;call.failed=d.failed;} continue;}
@@ -151,19 +206,19 @@ function foldEvents(events, sessionId) {
 const hourOf = time => new Date(time + 8 * 3600000).getUTCHours();
 function summarize(records, {day, month, sessionId, hour} = {}, rates = {}) {
   const rows = records.filter(r => (!day || dateKey(r.time) === day) && (!month || dateKey(r.time).startsWith(month)) && (!sessionId || r.sessionId === sessionId) && (hour === undefined || hourOf(r.time) === hour));
-  const empty = () => ({cost:0,input:0,cacheRead:0,cacheWrite:0,output:0,totalTokens:0,calls:0,unpriced:0,invalid:0,durationMs:0,tpsOutput:0,tps:null,cacheRate:0,costs:{input:0,cacheRead:0,cacheWrite:0,output:0,web:0},web:{search:0,fetch:0,requests:0,cost:0}});
+  const empty = () => ({cost:0,input:0,cacheRead:0,cacheWrite:0,output:0,totalTokens:0,calls:0,unpriced:0,invalid:0,durationMs:0,tpsOutput:0,tps:null,cacheRate:0,costs:{input:0,cacheRead:0,cacheWrite:0,output:0},web:{search:0,fetch:0,requests:0,queries:0,unknownBatches:0}});
   const total = empty(), models = new Map(), days = new Map();
   for (const row of rows) {
     const day = dateKey(row.time);
     if (!days.has(day)) days.set(day, {...empty(),day});
     if (row.kind === 'web') {
-      const price = WEB_PRICE[row.tool] ?? 0;
       for (const target of [total, days.get(day)]) {
-        target.web[row.tool] += 1;
-        target.web.requests += 1;
-        target.web.cost += price;
-        target.cost += price;
-        target.costs.web += price;
+        target.web[row.tool]++;
+        target.web.requests++; // successful tool invocations, including batches
+        if (row.tool === 'search') {
+          if (row.queries == null) target.web.unknownBatches++;
+          else target.web.queries += row.queries;
+        }
       }
       continue;
     }
@@ -190,53 +245,196 @@ function summarize(records, {day, month, sessionId, hour} = {}, rates = {}) {
   }
   return {...total,models:[...models.values()].sort((a,b)=>b.cost-a.cost),days:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day))};
 }
+function pricingStatus(summary) {
+  const missing = summary.invalid + summary.unpriced;
+  if (!missing && !summary.web.requests) return 'complete';
+  return missing < summary.calls ? 'partial' : 'unknown';
+}
 function toCSV(summary) {
   const cell = value => '"' + String(typeof value === 'string' && /^[=+@\-\t\r]/.test(value) ? "'" + value : value).replaceAll('"','""') + '"';
-  const web = summary.web?.requests ? [['deepseek-web','search+fetch',summary.web.requests,0,0,0,0,0,summary.web.cost.toFixed(6),0,0]] : [];
-  const rows = [['provider','model','calls','input_tokens','cache_read_tokens','cache_write_tokens','output_tokens','total_tokens','cost_cny','unpriced_calls','invalid_calls'], ...summary.models.map(m=>[m.provider,m.model,m.calls,m.input,m.cacheRead,m.cacheWrite,m.output,m.totalTokens,m.cost.toFixed(6),m.unpriced,m.invalid]), ...web];
+  const rows = [['provider','model','calls','input_tokens','cache_read_tokens','cache_write_tokens','output_tokens','total_tokens','cost_cny','unpriced_calls','invalid_calls','known_search_queries','unknown_query_batches','pricing_status']];
+  for (const m of summary.models) {
+    rows.push([m.provider,m.model,m.calls,m.input,m.cacheRead,m.cacheWrite,m.output,m.totalTokens,
+      m.invalid + m.unpriced === m.calls ? '' : m.cost.toFixed(6),m.unpriced,m.invalid,'','',pricingStatus(m)]);
+  }
+  for (const kind of ['search','fetch']) {
+    const calls = summary.web[kind];
+    if (calls) rows.push(['provider-unknown',`web_${kind}`,calls,'','','','','','',calls,0,
+      kind === 'search' ? summary.web.queries : '', kind === 'search' ? summary.web.unknownBatches : '','unknown']);
+  }
   return '\uFEFF' + rows.map(r=>r.map(cell).join(',')).join('\r\n');
 }
+
+
+const LEDGER_PAGE_MESSAGES = 150;
+// A cold projection can trail disk. Bound the lifetime of a cache hit when the
+// Host's persistence provider cannot supply a revision. Manual refresh probes it immediately.
+const LEDGER_HINT_TTL = 5 * 60_000;
+const validCursor = value => Number.isSafeInteger(value) && value >= -1;
 
 function unwrap(result) {
   if (!result?.ok) throw new Error(result?.error?.message ?? 'Unable to read usage history');
   return result.value;
 }
-async function loadLedger(remote, {signal, progress = () => {}, cache = new Map()} = {}) {
+
+function ledgerAddress(item) {
+  return item.origin === 'subagent'
+    ? {kind:'subagent', parentSessionId:item.parentSessionId, childSessionId:item.sessionId, mode:'unknown'}
+    : {kind:'session', sessionId:item.sessionId};
+}
+
+function ledgerStamp(item) {
+  const hints = item.projections;
+  // Attached projections track the durable event cursor. For a cold Session,
+  // only the owner-side persistence adapter can supply the artifact revision.
+  // updatedAt is last-prompt recency; title and projection values may contain user content.
+  const kind = hints?.kind === 'sequenced' && validCursor(hints.asOfSeq) ? 'live'
+    : typeof item.ledgerRevision === 'string' && item.ledgerRevision ? 'disk' : 'hint';
+  const generation = Number.isFinite(item.ledgerCreatedAt) ? item.ledgerCreatedAt : null;
+  const lineage = [item.origin ?? null, item.parentSessionId ?? null, generation];
+  const witness = kind === 'disk' ? item.ledgerRevision : validCursor(hints?.asOfSeq) ? hints.asOfSeq : null;
+  const stamp = JSON.stringify([...lineage, kind, witness, item.updatedAt ?? null, item.running ?? null,
+    item.agentAvailable ?? null, item.blank ?? null]);
+  return {kind, witness, stamp, lineage};
+}
+
+function readStamp(stamp) {
+  try { const data = JSON.parse(stamp); return Array.isArray(data) && data.length === 9 ? data : null; }
+  catch { return null; }
+}
+
+function sameLineage(stored, lineage) {
+  return stored && stored[0] === lineage[0] && stored[1] === lineage[1]
+    && (stored[2] == null || lineage[2] == null || stored[2] === lineage[2]);
+}
+
+async function sessionLedger(remote, item, previous, {ownerScope, forceVerify, signal, now, stats}) {
+  const address = ledgerAddress(item);
+  const marker = ledgerStamp(item);
+  const previousMarker = readStamp(previous?.stamp);
+  if (!sameLineage(previousMarker, marker.lineage) || !validCursor(previous?.cursor)
+      || !Array.isArray(previous.events)) previous = undefined;
+
+  const checkedAt = now();
+  const age = checkedAt - previous?.checkedAt;
+  const sameStamp = previous && marker.stamp === previous.stamp;
+  const fresh = marker.kind === 'live' ? marker.witness === previous?.cursor
+    : marker.kind === 'disk' || (!forceVerify && !item.running && age >= 0 && age < LEDGER_HINT_TTL);
+  if (ownerScope && sameStamp && fresh) {
+    stats.reused++;
+    return previous;
+  }
+
+  async function page(options) {
+    signal?.throwIfAborted();
+    const result = unwrap(await remote.events({address, ...options}, signal));
+    signal?.throwIfAborted();
+    if (!validCursor(result.cursor) || !Array.isArray(result.records)) throw new Error('Invalid history page');
+    return result;
+  }
+
+  let throughSeq;
+  // Peers must prove events permission on every refresh: list permission alone
+  // is insufficient. beforeSeq:0 asks the normal address-checked events endpoint
+  // for the end cursor and sends no history content over the wire.
+  if (previous) {
+    stats.probed++;
+    throughSeq = (await page({beforeSeq:0, maxMessages:1})).cursor;
+    const changedRevision = marker.kind === 'disk' && previousMarker[3] === 'disk'
+      && marker.witness !== previousMarker[4];
+    if (throughSeq === previous.cursor && !changedRevision) {
+      stats.reused++;
+      return {...previous, stamp:marker.stamp, checkedAt};
+    }
+    if (throughSeq <= previous.cursor) previous = undefined;
+  }
+
+  const cursor = previous?.cursor ?? -1;
+  const added = [];
+  let beforeSeq;
+  while (throughSeq === undefined || (beforeSeq ?? throughSeq + 1) > cursor + 1) {
+    stats.pages++;
+    const remaining = (beforeSeq ?? (throughSeq === undefined ? Infinity : throughSeq + 1)) - cursor - 1;
+    // DSH pages backwards by *messages*. Start an incremental read with a single
+    // message so a new tool event doesn't transfer up to 150 settled responses.
+    const maxMessages = previous && beforeSeq === undefined ? 1 : Math.min(LEDGER_PAGE_MESSAGES, remaining);
+    const result = await page({maxMessages, ...(throughSeq === undefined ? {} : {throughSeq}),
+      ...(beforeSeq === undefined ? {} : {beforeSeq})});
+    if (throughSeq !== undefined && result.cursor !== throughSeq) throw new Error('History cut changed during pagination');
+    throughSeq = result.cursor;
+    // The wire format is chronological, with `beforeSeq` exclusive. Record
+    // only the suffix, including seed markers, so foldEvents can still remove
+    // inherited usage when the child receives more events after its initial read.
+    let first = Infinity;
+    for (const {event} of result.records) {
+      if (!Number.isSafeInteger(event?.seq) || event.seq < 0 || event.seq > throughSeq || event.seq >= (beforeSeq ?? Infinity)) {
+        throw new Error('Invalid event position in history page');
+      }
+      first = Math.min(first, event.seq);
+      if (event.seq <= cursor) continue;
+      const compact = compactEvent(event);
+      if (compact) added.push(compact);
+    }
+    if (!result.hasMore || first <= cursor + 1) break;
+    if (!Number.isFinite(first)) throw new Error('History pagination did not advance');
+    beforeSeq = first;
+  }
+  stats.indexed++;
+  const events = added.length ? [...(previous?.events ?? []), ...added] : previous?.events ?? [];
+  const records = previous && !added.length ? previous.records : undefined;
+  return {cursor:throughSeq, events, records, stamp:marker.stamp, checkedAt};
+}
+
+async function loadLedger(remote, {signal, progress = () => {}, cache = new Map(),
+  ownerScope = false, forceVerify = false, now = Date.now} = {}) {
+  signal?.throwIfAborted();
   const items = unwrap(await remote.list({}, signal)).items;
-  const ids = new Set(items.map(item=>item.sessionId));
-  for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
-  const records = [], failures = []; let completed = 0;
+  signal?.throwIfAborted();
+  const visible = new Set(items.map(item => item.sessionId));
+  for (const id of cache.keys()) if (!visible.has(id)) cache.delete(id);
+  const records = [], failures = [];
+  const stats = {reused:0, indexed:0, probed:0, pages:0};
+  let completed = 0;
   for (const item of items) {
     signal?.throwIfAborted();
     try {
       if (item.formatStatus === 'migration-required') throw new Error('History requires migration');
-      const address = item.origin === 'subagent' ? {kind:'subagent',parentSessionId:item.parentSessionId,childSessionId:item.sessionId,mode:'unknown'} : {kind:'session',sessionId:item.sessionId};
-      let previous = cache.get(item.sessionId);
-      const events = []; let throughSeq, beforeSeq;
-      while (true) {
-        signal?.throwIfAborted();
-        const page = unwrap(await remote.events({address,maxMessages:150,...throughSeq === undefined ? {} : {throughSeq},...beforeSeq === undefined ? {} : {beforeSeq}},signal));
-        throughSeq ??= page.cursor;
-        if (previous && page.cursor < previous.cursor) previous = undefined;
-        for (const record of page.records) {if(previous && record.event.seq<=previous.cursor)continue;const event=compactEvent(record.event); if(event)events.push(event);}
-        if (previous && (page.cursor===previous.cursor || page.records.some(r=>r.event.seq<=previous.cursor))) break;
-        if (!page.hasMore) break;
-        const next = Math.min(...page.records.map(r=>r.event.seq));
-        if (!Number.isFinite(next) || (beforeSeq !== undefined && next >= beforeSeq)) throw new Error('History pagination did not advance');
-        beforeSeq = next;
-      }
-      const combined = [...(previous?.events ?? []),...events];
-      cache.set(item.sessionId,{events:combined,cursor:throughSeq});
-      records.push(...foldEvents(combined,item.sessionId));
+      const entry = await sessionLedger(remote, item, cache.get(item.sessionId),
+        {ownerScope, forceVerify, signal, now, stats});
+      signal?.throwIfAborted();
+      entry.records ??= foldEvents(entry.events, item.sessionId);
+      cache.set(item.sessionId, entry);
+      for (const row of entry.records) records.push(row);
     } catch (error) {
       if (signal?.aborted) throw error;
-      failures.push({sessionId:item.sessionId,message:error.message});
+      // A revoked address or partially read page must never publish old results.
+      cache.delete(item.sessionId);
+      failures.push({sessionId:item.sessionId, message:error.message});
     }
-    progress(++completed,items.length);
+    progress(++completed, items.length);
   }
-  return {records,failures,sessions:items.length,updatedAt:Date.now()};
+  return {records, failures, sessions:items.length, updatedAt:now(), stats};
 }
 
+// The owner route keeps its checkpoint in the current DSH profile. Peers and
+// older hosts use the existing session API, with its per-address permissions.
+async function readLedgerSnapshot(fetchIndex, readSessions, {signal, forceVerify = false} = {}) {
+  if (!fetchIndex) return readSessions();
+  const path = `api/session-cost/ledger${forceVerify ? '?verify=1' : ''}`;
+  const response = await fetchIndex(path, {method:'GET', credentials:'same-origin', cache:'no-store', signal});
+  if ([403, 404, 405, 501].includes(response.status)) return readSessions();
+  if (!response.ok) throw new Error(`计费用量索引读取失败（HTTP ${response.status}）`);
+  const result = await response.json();
+  if (!Array.isArray(result?.records) || !Array.isArray(result.failures)
+      || !Number.isSafeInteger(result.sessions) || !Number.isFinite(result.updatedAt)) {
+    throw new Error('计费用量索引响应无效');
+  }
+  return result;
+}
+
+// Shared balance helpers. `scripts/build.mjs` inlines this file into client.js,
+// so keep it free of Node-only APIs: the browser only needs normalizeBalance.
+//
 // Use the authenticated account Remote shared by Desktop and Web. Never expose
 // a separate HTTP route or read API credentials inside this plugin.
 function normalizeBalance(result) {
@@ -260,7 +458,161 @@ function normalizeBalance(result) {
   return infos.length?{ok:true,available:true,infos}:{ok:false,reason:'payload'};
 }
 
-    const CSS = "/* Usage billing surfaces. Every colour, radius and font comes from the live\n   harness theme, so the page follows built-in and third-party token layers.\n   The layout is deliberately quiet: one focal surface, hairline rules, and\n   numeric type instead of a grid of cards. */\n\n.dsc{\n  --dsc-line:var(--dsw-alias-border-l1);\n  --dsc-line-2:var(--dsw-alias-border-l2);\n  --dsc-ink:var(--dsw-alias-label-primary);\n  --dsc-soft:var(--dsw-alias-label-secondary);\n  --dsc-mute:var(--dsw-alias-label-tertiary);\n  --dsc-surface:var(--dsw-alias-bg-layer-1);\n  --dsc-surface-2:var(--dsw-alias-bg-layer-2);\n  --dsc-hover:var(--dsw-alias-interactive-bg-hover);\n  --dsc-accent:var(--dsw-alias-brand-primary);\n  --dsc-accent-ink:var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));\n  position:relative;\n  box-sizing:border-box;\n  width:100%;\n  max-width:860px;\n  margin:0 auto;\n  padding:26px 28px 20px;\n  color:var(--dsc-ink);\n  font:13px/1.55 var(--dsh-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);\n  container-type:inline-size;\n  animation:dsc-fade .16s ease-out;\n}\n.dsc *{box-sizing:border-box}\n.dsc h1,.dsc h2,.dsc h3,.dsc p,.dsc dl,.dsc dd,.dsc dt{margin:0}\n.dsc button,.dsc input,.dsc textarea{font:inherit;color:inherit}\n.dsc button,.dsc summary{cursor:pointer}\n.dsc button:disabled{opacity:.45;cursor:default}\n.dsc :focus-visible{outline:2px solid var(--dsc-accent-ink);outline-offset:2px}\n.dsc a{color:var(--dsw-alias-link,var(--dsc-accent));text-decoration:none}\n.dsc a:hover{text-decoration:underline}\n.dsc svg{flex:none;display:block}\n.dsc b,.dsc strong{font-variant-numeric:tabular-nums}\n\n/* ── header ─────────────────────────────────────────────── */\n.dsc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}\n.dsc-head-main{min-width:0}\n.dsc-head h1{font-size:15px;font-weight:600;letter-spacing:-.1px;line-height:1.4}\n.dsc-status{margin-top:2px;font-size:11px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-status.is-error{color:var(--dsw-alias-state-error-primary)}\n.dsc-actions{display:flex;align-items:center;gap:2px;flex:none;margin:-4px -6px 0 0}\n.dsc-icon-btn{display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-mute);transition:background .12s,color .12s}\n.dsc-icon-btn:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-icon-btn svg{width:15px;height:15px}\n.dsc-icon-btn .is-spinning{animation:dsc-spin .9s linear infinite}\n\n/* ── range selector ─────────────────────────────────────── */\n.dsc-scope{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:18px;border-bottom:1px solid var(--dsc-line)}\n.dsc-tabs{display:flex;align-items:stretch;gap:0;min-width:0;margin-bottom:-1px}\n.dsc-tab{position:relative;padding:0 12px 10px;border:0;background:none;color:var(--dsc-soft);font-size:12.5px;white-space:nowrap;transition:color .12s}\n.dsc-tab:first-child{padding-left:2px}\n.dsc-tab:hover{color:var(--dsc-ink)}\n.dsc-tab[aria-pressed=\"true\"]{color:var(--dsc-ink);font-weight:600}\n.dsc-tab[aria-pressed=\"true\"]::after{content:\"\";position:absolute;left:10px;right:10px;bottom:0;height:1.5px;border-radius:2px;background:var(--dsc-accent)}\n.dsc-tab:first-child[aria-pressed=\"true\"]::after{left:0}\n.dsc-month{display:flex;align-items:center;gap:7px;flex:none;padding-bottom:7px;font-size:11px;color:var(--dsc-mute)}\n.dsc-month input{height:22px;padding:0 4px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsc-soft);font-size:11.5px;font-variant-numeric:tabular-nums}\n.dsc-month input:hover{background:var(--dsc-hover);color:var(--dsc-ink)}\n\n/* ── focal panel: scope total + trend ──────────────────── */\n.dsc-panel{position:relative;margin-top:18px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-lg,14px);background:linear-gradient(152deg,color-mix(in oklab,var(--dsc-accent) 6%,var(--dsc-surface)) 0%,var(--dsc-surface) 54%);overflow:hidden}\n.dsc-progress{position:absolute;top:0;left:0;right:0;height:2px;background:var(--dsc-line);z-index:1}\n.dsc-progress i{display:block;height:100%;background:var(--dsc-accent);transition:width .25s ease}\n.dsc-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;padding:21px 22px 18px}\n.dsc-hero-main{min-width:0}\n.dsc-eyebrow{font-size:11px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-value{display:flex;align-items:baseline;gap:3px;margin-top:1px;min-width:0}\n.dsc-value .dsc-cur{font-size:20px;font-weight:500;color:var(--dsc-soft);line-height:1}\n.dsc-value b{font-size:40px;line-height:1.12;font-weight:600;letter-spacing:-1.6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-meta{display:flex;flex-wrap:wrap;gap:3px 16px;margin-top:7px;font-size:11.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-meta span{position:relative}\n.dsc-meta span+span::before{content:\"\";position:absolute;left:-9px;top:50%;width:2px;height:2px;margin-top:-1px;border-radius:50%;background:var(--dsc-line-2)}\n.dsc-meta b{font-weight:600;color:var(--dsc-soft)}\n.dsc-meta .is-warn b{color:var(--dsw-alias-state-warn-primary)}\n\n.dsc-rail{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:10px;min-width:148px;padding-left:22px;border-left:1px solid var(--dsc-line);text-align:right}\n.dsc-balance span{display:block;font-size:10.5px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-balance strong{display:block;font-size:21px;font-weight:600;line-height:1.3;letter-spacing:-.4px;font-variant-numeric:tabular-nums}\n.dsc-balance small{display:block;margin-top:1px;font-size:10px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-rail-fact{display:flex;align-items:baseline;justify-content:space-between;gap:14px;width:100%;padding-top:9px;border-top:1px solid var(--dsc-line);font-size:10.5px;color:var(--dsc-mute)}\n.dsc-rail-fact b{font-weight:600;color:var(--dsc-soft);font-variant-numeric:tabular-nums}\n\n/* ── trend ─────────────────────────────────────────────── */\n.dsc-trend{padding:13px 22px 14px;border-top:1px solid var(--dsc-line);background:color-mix(in oklab,var(--dsc-surface-2) 42%,transparent)}\n.dsc-trend-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}\n.dsc-trend-head h2{font-size:11.5px;font-weight:600;letter-spacing:.02em}\n.dsc-trend-head p{font-size:10.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.dsc-chart{display:flex;align-items:flex-end;gap:2px;height:66px;margin-top:9px}\n.dsc-col{position:relative;display:flex;flex:1;min-width:0;height:100%;flex-direction:column;justify-content:flex-end;border-radius:3px;transition:background .12s}\n.dsc-col:hover{background:color-mix(in oklab,var(--dsc-ink) 4%,transparent)}\n.dsc-col i{display:block;width:100%;border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,var(--dsc-accent),color-mix(in oklab,var(--dsc-accent) 52%,transparent));opacity:.45;transition:opacity .12s}\n.dsc-col:hover i,.dsc-col.is-now i{opacity:.95}\n.dsc-col.is-now i{box-shadow:0 0 0 1px color-mix(in oklab,var(--dsc-accent) 30%,transparent)}\n.dsc-axis{display:flex;gap:2px;margin-top:5px}\n.dsc-axis span{flex:1;min-width:0;text-align:center;font-size:9px;line-height:1.2;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-table-details{margin-top:9px;border-top:1px solid var(--dsc-line);padding-top:7px}\n.dsc-table-details>summary,.dsc-more>summary{list-style:none;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--dsc-mute)}\n.dsc-table-details>summary::-webkit-details-marker,.dsc-more>summary::-webkit-details-marker{display:none}\n.dsc-table-details>summary::before,.dsc-more>summary::before{content:\"\\203a\";display:inline-block;font-size:12px;line-height:1;transition:transform .12s}\n.dsc-table-details[open]>summary::before,.dsc-more[open]>summary::before{transform:rotate(90deg)}\n.dsc-table-wrap{margin-top:7px;max-height:210px;overflow:auto;overscroll-behavior:contain}\n.dsc-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}\n.dsc-table th,.dsc-table td{padding:3px 5px;text-align:right;border-bottom:1px solid var(--dsc-line)}\n.dsc-table th:first-child,.dsc-table td:first-child{text-align:left}\n.dsc-table th{position:sticky;top:0;background:var(--dsc-surface);color:var(--dsc-mute);font-weight:500}\n.dsc-table tbody tr:last-child td{border-bottom:0}\n\n/* ── notices ───────────────────────────────────────────── */\n.dsc-alerts{display:flex;flex-direction:column;gap:3px;margin-top:13px}\n.dsc-alert{position:relative;padding-left:11px;font-size:11px;line-height:1.6;color:var(--dsc-mute)}\n.dsc-alert::before{content:\"\";position:absolute;left:0;top:.62em;width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.8}\n.dsc-alert.is-error{color:var(--dsw-alias-state-error-primary)}\n.dsc-alert.is-warn{color:var(--dsw-alias-state-warn-primary)}\n\n/* ── section heading ───────────────────────────────────── */\n.dsc-section{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:24px 0 4px}\n.dsc-section h2{font-size:13px;font-weight:600;letter-spacing:-.1px}\n.dsc-section p{margin-top:1px;font-size:10.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-section strong{flex:none;font-size:15px;font-weight:600;letter-spacing:-.2px;font-variant-numeric:tabular-nums}\n\n/* ── model rows ────────────────────────────────────────── */\n.dsc-models{border-top:1px solid var(--dsc-line)}\n.dsc-model{border-bottom:1px solid var(--dsc-line)}\n.dsc-model-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto 14px;align-items:center;gap:2px 12px;padding:12px 3px 11px;list-style:none;border-radius:var(--dsw-radius-sm,6px);transition:background .12s}\n.dsc-model-row::-webkit-details-marker{display:none}\n.dsc-model-row:hover{background:var(--dsc-hover)}\n.dsc-model-tag{align-self:start;margin-top:2px;padding:2px 6px;border-radius:5px;background:var(--dsc-surface-2);color:var(--dsc-mute);font-size:9px;font-weight:600;letter-spacing:.08em;line-height:1.45;white-space:nowrap}\n.dsc-model-name{min-width:0}\n.dsc-model-name b{display:block;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}\n.dsc-model-name small{display:block;overflow:hidden;font-size:10.5px;color:var(--dsc-mute);line-height:1.45;text-overflow:ellipsis;white-space:nowrap}\n.dsc-model-name .dsc-model-meta{margin-top:1px;color:var(--dsc-soft);opacity:.82;font-size:10px}\n.dsc-model-tokens{text-align:right}\n.dsc-model-tokens b{display:block;font-size:12px;font-weight:500;line-height:1.45;font-variant-numeric:tabular-nums}\n.dsc-model-tokens small{display:block;font-size:9px;letter-spacing:.05em;line-height:1.45;color:var(--dsc-mute);text-transform:uppercase}\n.dsc-model-cost{min-width:72px;text-align:right}\n.dsc-model-cost b{display:block;font-size:13px;font-weight:600;line-height:1.45;letter-spacing:-.1px;font-variant-numeric:tabular-nums}\n.dsc-model-cost small{display:block;font-size:10px;line-height:1.45;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-chev{display:grid;place-items:center;color:var(--dsc-mute);transition:transform .15s,color .15s}\n.dsc-model-row:hover .dsc-chev{color:var(--dsc-soft)}\n.dsc-model[open] .dsc-chev{transform:rotate(90deg)}\n.dsc-share{grid-column:1/-1;height:2px;margin-top:7px;border-radius:2px;background:var(--dsc-line);overflow:hidden}\n.dsc-share i{display:block;height:100%;border-radius:2px;background:var(--dsc-accent);opacity:.4;transition:width .2s ease}\n.dsc-model-detail{padding:2px 3px 13px;animation:dsc-fade .14s ease-out}\n.dsc-buckets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:10px 12px;border-radius:var(--dsw-radius-sm,8px);background:color-mix(in oklab,var(--dsc-surface-2) 62%,transparent)}\n.dsc-bucket{min-width:0}\n.dsc-bucket span{display:block;font-size:10px;color:var(--dsc-mute);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.dsc-bucket b{display:block;margin-top:1px;font-size:12px;font-weight:600;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-bucket small{display:block;font-size:10px;line-height:1.5;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n\n/* ── empty ─────────────────────────────────────────────── */\n.dsc-empty{display:flex;flex-direction:column;align-items:center;gap:3px;padding:42px 16px 38px;text-align:center;color:var(--dsc-mute)}\n.dsc-empty svg{width:20px;height:20px;margin-bottom:5px;opacity:.55}\n.dsc-empty p{font-size:12px;font-weight:500;color:var(--dsc-soft)}\n.dsc-empty small{font-size:11px;color:var(--dsc-mute)}\n\n/* ── footer, rules, rate editor ────────────────────────── */\n.dsc-foot{margin-top:22px;padding-top:12px;border-top:1px solid var(--dsc-line);font-size:10.5px;color:var(--dsc-mute)}\n.dsc-foot-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}\n.dsc-more{margin-top:9px}\n.dsc-prose{margin-top:7px;font-size:10.5px;line-height:1.7;color:var(--dsc-mute)}\n.dsc-prose p+p{margin-top:4px}\n.dsc-pricing{margin-top:28px;padding-top:14px;border-top:1px solid var(--dsc-line)}\n.dsc-pricing .dsc-section{margin-top:0}\n.dsc-rate-unit{flex:none;font-size:10.5px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-rate-editor{margin-top:8px}\n.dsc-rate-note{margin-bottom:9px;font-size:10.5px;line-height:1.7;color:var(--dsc-mute)}\n.dsc-rate-list{display:flex;flex-direction:column;gap:8px}\n.dsc-rate-card{padding:10px 11px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-md,10px);background:var(--dsc-surface)}\n.dsc-rate-head{display:flex;align-items:center;gap:8px}\n.dsc-rate-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:2px 0;border:0;background:transparent;color:inherit;text-align:left}\n.dsc-rate-chevron{flex:none;color:var(--dsc-mute);font-size:14px;line-height:1;transition:transform .12s}\n.dsc-rate-card.is-open .dsc-rate-chevron{transform:rotate(90deg)}\n.dsc-rate-name{flex:none;max-width:46%;overflow:hidden;font-size:11.5px;font-weight:500;color:var(--dsc-ink);text-overflow:ellipsis;white-space:nowrap}\n.dsc-rate-summary{margin-left:auto;overflow:hidden;font-size:10.5px;color:var(--dsc-mute);text-overflow:ellipsis;white-space:nowrap}\n.dsc-rate-body{margin-top:8px}\n.dsc-rate-body .dsc-rate-key{width:100%;flex:none}\n.dsc-rate-key{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}\n.dsc-rate-key span,.dsc-rate-field span{font-size:10px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-rate-key input,.dsc-rate-field input{width:100%;height:28px;padding:0 8px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-sm,7px);background:var(--dsc-surface-2);font:11.5px/1.4 var(--dsh-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);font-variant-numeric:tabular-nums}\n.dsc-rate-key input:focus,.dsc-rate-field input:focus{border-color:var(--dsc-accent);outline:none;box-shadow:0 0 0 1px color-mix(in oklab,var(--dsc-accent) 35%,transparent)}\n.dsc-rate-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}\n.dsc-rate-field{display:flex;min-width:0;flex-direction:column;gap:3px}\n.dsc-rate-remove{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-mute);font-size:16px;line-height:1}\n.dsc-rate-remove:hover{background:var(--dsc-hover);color:var(--dsw-alias-state-error-primary)}\n.dsc-rate-empty{padding:18px 12px;border:1px dashed var(--dsc-line-strong);border-radius:var(--dsw-radius-md,10px);text-align:center;font-size:11px;color:var(--dsc-mute)}\n.dsc-rate-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}\n.dsc-rate-spacer{flex:1}\n.dsc-btn{display:inline-flex;align-items:center;height:26px;padding:0 10px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-soft);font-size:11.5px;white-space:nowrap}\n.dsc-btn:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-btn--primary{border-color:transparent;background:var(--dsc-accent);color:var(--dsw-alias-brand-primary-invert,#fff)}\n.dsc-btn--primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsc-accent));color:var(--dsw-alias-brand-primary-invert,#fff)}\n.dsc-rate-msg{font-size:10.5px;color:var(--dsc-mute)}\n.dsc-rate-hint{margin-top:9px;font-size:10.5px;line-height:1.65;color:var(--dsc-mute)}\n\n/* ── provider balances ────────────────────────────────── */\n.dsc-balances{margin-top:28px;padding-top:14px;border-top:1px solid var(--dsc-line)}\n.dsc-balances .dsc-section{margin-top:0}\n.dsc-balance-list{margin-top:8px;border-top:1px solid var(--dsc-line)}\n.dsc-balance-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:9px 2px;border-bottom:1px solid var(--dsc-line);font-size:11.5px}\n.dsc-balance-row span{flex:none;color:var(--dsc-mute)}\n.dsc-balance-row b{font-weight:500;text-align:right;color:var(--dsc-soft);overflow-wrap:anywhere}\n.dsc-balance-row.is-error b{color:var(--dsw-alias-state-error-primary)}\n.dsc-balance-loading,.dsc-balance-error,.dsc-balance-empty,.dsc-balance-note{margin-top:8px;font-size:11px;line-height:1.65;color:var(--dsc-mute)}\n.dsc-balance-note{margin-top:9px;font-size:10.5px}\n.dsc-balance-error{color:var(--dsw-alias-state-error-primary)}\n\n/* ── composer dock pill ────────────────────────────────── */\n.dsc-anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}\n.dsc-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 7px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;line-height:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;transition:background .12s,color .12s}\n.dsc-pill:hover,.dsc-pill[aria-expanded=\"true\"]{background:var(--dsc-hover,var(--dsw-alias-interactive-bg-hover));color:var(--dsw-alias-label-secondary)}\n.dsc-pill:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}\n.dsc-pill svg{width:13px;height:13px}\n.dsc-pill b{font-weight:500;color:var(--dsw-alias-label-secondary)}\n.dsc-pill i{font-style:normal;opacity:.45;margin:0 1px}\n.dsc-pill-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;opacity:.85}\n\n/* ── anchored cost popover ─────────────────────────────── */\n/* Portaled to the body, so it declares the same token aliases as .dsc. */\n.dsc-pop{\n  --dsc-line:var(--dsw-alias-border-l1);\n  --dsc-line-2:var(--dsw-alias-border-l2);\n  --dsc-ink:var(--dsw-alias-label-primary);\n  --dsc-soft:var(--dsw-alias-label-secondary);\n  --dsc-mute:var(--dsw-alias-label-tertiary);\n  --dsc-hover:var(--dsw-alias-interactive-bg-hover);\n  --dsc-accent:var(--dsw-alias-brand-primary);\n  position:fixed;\n  z-index:1200;\n  box-sizing:border-box;\n  padding:13px 14px 11px;\n  overflow:auto;\n  overscroll-behavior:contain;\n  border:1px solid var(--dsc-line-2);\n  border-radius:var(--dsw-radius-lg,12px);\n  background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));\n  box-shadow:0 16px 40px rgb(0 0 0/.18),0 2px 8px rgb(0 0 0/.06);\n  color:var(--dsc-ink);\n  font:13px/1.55 var(--dsh-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);\n  animation:dsc-pop-in .14s ease-out;\n  cursor:default;\n}\n.dsc-pop:focus{outline:none}\n.dsc-pop *{box-sizing:border-box}\n.dsc-pop :focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsc-accent));outline-offset:2px}\n.dsc-pop-body{min-width:0}\n.dsc-pop-head{display:flex;align-items:center;justify-content:space-between;gap:12px}\n.dsc-pop-title{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:600;line-height:1.5;white-space:nowrap}\n.dsc-pop-title svg{color:var(--dsc-mute)}\n.dsc-pop-cost{flex:none;font-size:18px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums;white-space:nowrap}\n.dsc-pop-sub{display:flex;align-items:center;gap:5px;margin-top:1px;font-size:12px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}\n.dsc-pop-sub span{min-width:0;overflow:hidden;text-overflow:ellipsis}\n.dsc-pop-sub i{font-style:normal;opacity:.45}\n.dsc-pop-rule{height:1px;margin:10px 0 7px;background:var(--dsc-line)}\n.dsc-pop-rows{display:flex;flex-direction:column}\n.dsc-pop-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;padding:3px 0;font-size:13px}\n.dsc-pop-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsc-mute)}\n.dsc-pop-row>b{font-weight:500;color:var(--dsc-soft);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}\n.dsc-pop-row>small{min-width:60px;font-size:12.5px;font-weight:500;color:var(--dsc-ink);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}\n.dsc-pop-note{margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-state-warn-primary)}\n.dsc-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-pop-foot>span{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n.dsc-pop-foot b{font-weight:500;color:var(--dsc-soft)}\n.dsc-pop-foot i{font-style:normal;opacity:.45}\n.dsc-pop-refresh{display:grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsc-mute);cursor:pointer}\n.dsc-pop-refresh:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-pop-refresh:disabled{opacity:.45;cursor:default}\n.dsc-pop-refresh svg{width:14px;height:14px}\n.dsc-pop-refresh .is-spinning{animation:dsc-spin .9s linear infinite}\n\n@keyframes dsc-fade{from{opacity:0}to{opacity:1}}\n@keyframes dsc-pop-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}\n@keyframes dsc-spin{to{transform:rotate(360deg)}}\n\n/* ── responsive ────────────────────────────────────────── */\n@container(max-width:640px){\n  .dsc-scope{margin-top:14px}\n  .dsc-tab{padding:0 9px 9px}\n  .dsc-tab:first-child{padding-left:0}\n  .dsc-hero{grid-template-columns:1fr;gap:13px;padding:18px 16px 15px}\n  .dsc-value b{font-size:33px;letter-spacing:-1.2px}\n  .dsc-value .dsc-cur{font-size:17px}\n  .dsc-rail{align-items:center;flex-direction:row;justify-content:space-between;gap:14px;min-width:0;padding:10px 0 0;border-left:0;border-top:1px solid var(--dsc-line);text-align:left}\n  .dsc-balance strong{font-size:18px}\n  .dsc-rail-fact{width:auto;padding-top:0;border-top:0;justify-content:flex-end}\n  .dsc-trend{padding:12px 16px 13px}\n  .dsc-buckets{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .dsc-rate-fields{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .dsc-rate-summary{display:none}\n  .dsc-section{margin-top:20px}\n}\n@container(max-width:460px){\n  .dsc-model-row{grid-template-columns:auto minmax(0,1fr) auto 14px}\n  .dsc-model-tokens{display:none}\n  .dsc-model-cost{min-width:64px}\n  .dsc-month span{display:none}\n  .dsc-foot-line{justify-content:flex-start}\n}\n@media(max-width:600px){\n  .dsc{padding:20px 16px 16px}\n  .dsc-pill-sub,.dsc-pill i{display:none}\n}\n@media(prefers-reduced-motion:reduce){\n  .dsc,.dsc *,.dsc-pop,.dsc-pop *{animation:none!important;transition:none!important}\n}\n@media(forced-colors:active){\n  .dsc-panel,.dsc-model-tag,.dsc-buckets,.dsc-rate-card,.dsc-rate-empty,.dsc-btn,.dsc-pop,.dsc-pop-refresh{border:1px solid CanvasText}\n  .dsc-col i,.dsc-share i,.dsc-progress i,.dsc-tab[aria-pressed=\"true\"]::after{background:Highlight}\n}\n";
+// A POSIX shell identifier, the credential-reference grammar dsh-credentials
+// accepts. Anything else is skipped instead of throwing from resolve().
+const CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// Resolve the first configured reference. A mounted credentials service is
+// authoritative, exactly like resolveCredentialRef in @deepseek-ai/dsh-credentials:
+// the launch environment is read only when no service is mounted. The value is
+// never returned to a caller that could log it; only the reference name is.
+async function resolveCredential(ctx, names) {
+  for (const name of names) {
+    if (!CREDENTIAL_REF.test(name)) continue;
+    const credentials = ctx?.get?.('credentials');
+    if (credentials) {
+      try {
+        const found = await credentials.resolve(name);
+        if (found?.value) return {name, value: found.value};
+      } catch {}
+      continue;
+    }
+    const value = globalThis.process?.env?.[name];
+    if (value) return {name, value};
+  }
+  return undefined;
+}
+
+// Read a dot path such as `data.balance` or `data.0.quota` out of a JSON body.
+function readPath(value, path) {
+  let current = value;
+  for (const key of String(path ?? '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)) {
+    if (current === null || current === undefined) return undefined;
+    current = Array.isArray(current) && /^\d+$/.test(key) ? current[Number(key)] : current[key];
+  }
+  return current;
+}
+
+// One operator-configured balance endpoint for relays that publish no fixed
+// URL. Empty configuration disables it: the plugin never guesses an endpoint.
+function parseCustomBalance(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) return undefined;
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('自定义余额接口不是合法的 JSON'); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('自定义余额接口配置必须是 JSON 对象');
+  const url = typeof data.url === 'string' ? data.url.trim() : '';
+  if (!/^https?:\/\//i.test(url)) throw new Error('自定义余额接口需要一个 http(s) URL');
+  const map = data.map && typeof data.map === 'object' && !Array.isArray(data.map) ? data.map : {};
+  const pick = (...values) => values.find(value => typeof value === 'string' && value.trim());
+  const amountPath = pick(map.amount, data.amountPath);
+  if (!amountPath) throw new Error('自定义余额接口缺少金额字段路径 map.amount');
+  const apiKeyEnv = typeof data.apiKeyEnv === 'string' ? data.apiKeyEnv.trim() : '';
+  if (apiKeyEnv && !CREDENTIAL_REF.test(apiKeyEnv)) throw new Error('apiKeyEnv 必须是环境变量名，例如 MIDECODE_API_KEY');
+  const scale = data.scale === undefined ? 1 : Number(data.scale);
+  if (!Number.isFinite(scale) || scale <= 0) throw new Error('scale 必须是正数');
+  const currency = typeof data.currency === 'string' && /^[A-Za-z]{2,6}$/.test(data.currency.trim()) ? data.currency.trim().toUpperCase() : undefined;
+  return {
+    label: typeof data.label === 'string' && data.label.trim() ? data.label.trim() : '自定义接口',
+    url,
+    apiKeyEnv: apiKeyEnv || undefined,
+    authHeader: typeof data.authHeader === 'string' && data.authHeader.trim() ? data.authHeader.trim() : 'Authorization',
+    authScheme: typeof data.authScheme === 'string' ? data.authScheme : 'Bearer ',
+    amountPath: amountPath.trim(),
+    currencyPath: pick(map.currency, data.currencyPath)?.trim(),
+    currency,
+    scale,
+  };
+}
+
+// Format a configured endpoint's body. A missing or non-numeric amount is an
+// error, never a zero balance.
+function customBalanceText(body, spec) {
+  const raw = readPath(body, spec.amountPath);
+  const amount = Number(typeof raw === 'string' ? raw.trim() : raw);
+  if (!Number.isFinite(amount)) throw new Error(`返回中没有数字字段 ${spec.amountPath}`);
+  const currencyRaw = spec.currencyPath ? readPath(body, spec.currencyPath) : undefined;
+  const currency = typeof currencyRaw === 'string' && /^[A-Za-z]{2,6}$/.test(currencyRaw.trim())
+    ? currencyRaw.trim().toUpperCase()
+    : spec.currency ?? 'CNY';
+  return `可用 ${currency} ${(amount / spec.scale).toFixed(2)}`;
+}
+
+async function requestJson(url, {key, authHeader = 'Authorization', authScheme = 'Bearer ', timeoutMs = 8000} = {}) {
+  if (typeof fetch !== 'function') throw new Error('当前 Host 不支持 fetch');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const headers = {Accept: 'application/json'};
+  if (key) headers[authHeader] = `${authScheme}${key}`;
+  try {
+    const response = await fetch(url, {headers, signal: controller.signal});
+    const raw = await response.text();
+    let body;
+    try { body = raw ? JSON.parse(raw) : null; } catch { body = raw; }
+    if (!response.ok) {
+      const detail = body && typeof body === 'object'
+        ? (body.error?.message ?? body.message ?? body.msg ?? (typeof body.error === 'string' ? body.error : undefined))
+        : undefined;
+      const error = new Error(`HTTP ${response.status}${typeof detail === 'string' && detail ? `：${detail}` : ''}`);
+      error.status = response.status;
+      throw error;
+    }
+    return body;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error(`请求超时（${Math.round(timeoutMs / 1000)} 秒）`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function amountText(value, currency) {
+  const number = Number(value);
+  return Number.isFinite(number) ? `${currency} ${number.toFixed(2)}` : `${currency} ${value}`;
+}
+
+// DeepSeek `GET /user/balance`: {balance_infos:[{currency,total_balance,granted_balance,topped_up_balance}]}
+function walletText(body) {
+  const infos = Array.isArray(body?.balance_infos) ? body.balance_infos : [];
+  if (!infos.length) throw new Error('返回中没有 balance_infos');
+  return infos.map(info => {
+    const currency = info.currency ?? 'CNY';
+    const available = info.total_available ?? info.total_balance ?? info.balance;
+    const cash = info.cash_balance ?? info.topped_up_balance;
+    const gift = info.gift_balance ?? info.granted_balance;
+    const parts = [`可用 ${amountText(available, currency)}`];
+    if (cash !== undefined) parts.push(`现金 ${amountText(cash, currency)}`);
+    if (gift !== undefined) parts.push(`赠送 ${amountText(gift, currency)}`);
+    return parts.join('，');
+  }).join('；');
+}
+
+function glmText(body) {
+  if (body?.success === false || (body?.code !== undefined && Number(body.code) !== 200)) throw new Error(body?.msg ?? `接口返回 code ${body?.code}`);
+  const limits = Array.isArray(body?.data?.limits) ? body.data.limits : [];
+  if (!limits.length) throw new Error('返回中没有 limits');
+  return limits.slice(0, 4).map(limit => {
+    const parts = [limit.type ?? '额度'];
+    if (limit.percentage !== undefined) parts.push(`已用 ${limit.percentage}%`);
+    if (limit.remaining !== undefined) parts.push(`剩余 ${limit.remaining}`);
+    if (limit.nextResetTime) {
+      const reset = new Date(limit.nextResetTime);
+      parts.push(`重置 ${Number.isNaN(reset.getTime()) ? limit.nextResetTime : reset.toLocaleString('zh-CN')}`);
+    }
+    return parts.join(' ');
+  }).join('；');
+}
+
+function minimaxText(body) {
+  const status = body?.base_resp?.status_code;
+  if (status !== undefined && Number(status) !== 0) throw new Error(`接口返回 ${status}：${body?.base_resp?.status_msg ?? '未知错误'}`);
+  const data = body?.data ?? body ?? {};
+  const fields = Object.entries(data).filter(([key, value]) => typeof value === 'number' && /count|remain|total|usage/i.test(key));
+  if (!fields.length) throw new Error('返回中没有可识别的额度字段');
+  return fields.slice(0, 6).map(([key, value]) => `${key}=${value}`).join(' · ');
+}
+
+    const CSS = "/* Usage billing surfaces. Every colour, radius and font comes from the live\n   harness theme, so the page follows built-in and third-party token layers.\n   The layout is deliberately quiet: one focal surface, hairline rules, and\n   numeric type instead of a grid of cards. */\n\n.dsc{\n  --dsc-line:var(--dsw-alias-border-l1);\n  --dsc-line-2:var(--dsw-alias-border-l2);\n  --dsc-ink:var(--dsw-alias-label-primary);\n  --dsc-soft:var(--dsw-alias-label-secondary);\n  --dsc-mute:var(--dsw-alias-label-tertiary);\n  --dsc-surface:var(--dsw-alias-bg-layer-1);\n  --dsc-surface-2:var(--dsw-alias-bg-layer-2);\n  --dsc-hover:var(--dsw-alias-interactive-bg-hover);\n  --dsc-accent:var(--dsw-alias-brand-primary);\n  --dsc-accent-ink:var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));\n  position:relative;\n  box-sizing:border-box;\n  width:100%;\n  max-width:880px;\n  margin:0 auto;\n  padding:clamp(15px,3vw,28px);\n  color:var(--dsc-ink);\n  font:13px/1.55 var(--dsw-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);\n  container-type:inline-size;\n  animation:dsc-fade .16s ease-out;\n}\n.dsc *{box-sizing:border-box}\n.dsc [hidden]{display:none!important}\n.dsc h1,.dsc h2,.dsc h3,.dsc p,.dsc dl,.dsc dd,.dsc dt{margin:0}\n.dsc button,.dsc input,.dsc textarea{font:inherit;color:inherit}\n.dsc button,.dsc summary{cursor:pointer}\n.dsc button:disabled{opacity:.45;cursor:default}\n.dsc :focus-visible{outline:2px solid var(--dsc-accent-ink);outline-offset:2px}\n.dsc a{color:var(--dsw-alias-link,var(--dsc-accent));text-decoration:none}\n.dsc a:hover{text-decoration:underline}\n.dsc svg{flex:none;display:block}\n.dsc b,.dsc strong{font-variant-numeric:tabular-nums}\n\n/* ── header ─────────────────────────────────────────────── */\n.dsc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}\n.dsc-head-main{min-width:0}\n.dsc-head h1{font-size:clamp(20px,4cqi,28px);font-weight:650;letter-spacing:-.035em;line-height:1.25}\n.dsc-status{margin-top:2px;font-size:11px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-status.is-error{color:var(--dsw-alias-state-error-primary)}\n.dsc-actions{display:flex;align-items:center;gap:2px;flex:none;margin:-4px -6px 0 0}\n.dsc-icon-btn{display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-mute);transition:background .12s,color .12s}\n.dsc-icon-btn:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-icon-btn svg{width:15px;height:15px}\n.dsc-icon-btn .is-spinning{animation:dsc-spin .9s linear infinite}\n\n/* ── range selector ─────────────────────────────────────── */\n.dsc-sheet-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:16px 0 0;padding:3px;border-radius:var(--dsw-radius-md,10px);background:var(--dsc-surface-2)}\n.dsc-sheet-tabs button{border:0;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-soft);padding:7px 3px;font-size:12.5px;font-weight:550;line-height:1.5}\n.dsc-sheet-tabs button:hover{background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-sheet-tabs button[aria-selected=\"true\"]{color:var(--dsc-ink);background:var(--dsc-surface);box-shadow:inset 0 0 0 1px var(--dsc-line-2)}\n.dsc-scope{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-top:18px;border-bottom:1px solid var(--dsc-line)}\n.dsc-tabs{display:flex;align-items:stretch;gap:0;min-width:0;margin-bottom:-1px}\n.dsc-tab{position:relative;padding:0 12px 10px;border:0;background:none;color:var(--dsc-soft);font-size:12.5px;white-space:nowrap;transition:color .12s}\n.dsc-tab:first-child{padding-left:2px}\n.dsc-tab:hover{color:var(--dsc-ink)}\n.dsc-tab[aria-pressed=\"true\"]{color:var(--dsc-ink);font-weight:600}\n.dsc-tab[aria-pressed=\"true\"]::after{content:\"\";position:absolute;left:10px;right:10px;bottom:0;height:1.5px;border-radius:2px;background:var(--dsc-accent)}\n.dsc-tab:first-child[aria-pressed=\"true\"]::after{left:0}\n.dsc-month{display:flex;align-items:center;gap:7px;flex:none;padding-bottom:7px;font-size:11px;color:var(--dsc-mute)}\n.dsc-month input{height:22px;padding:0 4px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsc-soft);font-size:11.5px;font-variant-numeric:tabular-nums}\n.dsc-month input:hover{background:var(--dsc-hover);color:var(--dsc-ink)}\n\n/* ── focal panel: scope total + trend ──────────────────── */\n.dsc-panel{position:relative;margin-top:16px;border-radius:var(--dsw-radius-lg,14px);background:var(--dsc-surface);border:1px solid var(--dsc-line);overflow:hidden}\n.dsc-progress{display:block;width:100%;height:4px;margin:6px 0 0;accent-color:var(--dsc-accent)}\n.dsc-hero{padding:20px 22px 15px}\n.dsc-hero-main{min-width:0}\n.dsc-eyebrow{font-size:11px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-value{display:flex;align-items:baseline;gap:3px;margin-top:1px;min-width:0}\n.dsc-value .dsc-cur{font-size:20px;font-weight:500;color:var(--dsc-soft);line-height:1}\n.dsc-value b{font-family:var(--ds-font-family-code,var(--dsh-font-family-code,ui-monospace,monospace));font-size:clamp(32px,7cqi,56px);line-height:1.16;font-weight:550;letter-spacing:-.065em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-meta{display:flex;flex-wrap:wrap;gap:3px 16px;margin-top:7px;font-size:11.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-meta span{position:relative}\n.dsc-meta span+span::before{content:\"\";position:absolute;left:-9px;top:50%;width:2px;height:2px;margin-top:-1px;border-radius:50%;background:var(--dsc-line-2)}\n.dsc-meta b{font-weight:600;color:var(--dsc-soft)}\n.dsc-meta .is-warn b{color:var(--dsw-alias-state-warn-primary)}\n\n.dsc-composition{padding:0 22px 16px}\n.dsc-composition h2{font-size:12px;font-weight:600}\n.dsc-band{display:flex;gap:2px;height:10px;overflow:hidden;border-radius:3px;margin:6px 0 9px}\n.dsc-band i{flex-basis:0;min-width:2px}\n.dsc [data-bucket=\"input\"]{background:var(--dsc-ink)}\n.dsc [data-bucket=\"cacheRead\"]{background:repeating-linear-gradient(125deg,var(--dsc-mute) 0 2px,var(--dsc-surface) 2px 4px)}\n.dsc [data-bucket=\"cacheWrite\"]{background:var(--dsc-soft)}\n.dsc [data-bucket=\"output\"]{background:var(--dsc-accent)}\n.dsc-legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}\n.dsc-legend dt{display:flex;align-items:center;gap:5px;color:var(--dsc-soft);font-size:11px}\n.dsc-legend dt i{height:8px;width:8px;border-radius:2px;flex:none}\n.dsc-legend dd{padding-inline-start:13px;font-variant-numeric:tabular-nums;font-size:12px;overflow-wrap:anywhere}\n.dsc-trend-empty{padding:12px 22px;border-top:1px solid var(--dsc-line);color:var(--dsc-soft);font-size:12px}\n.dsc-account{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:16px 18px;background:var(--dsc-surface-2);border-inline-start:4px solid var(--dsc-accent);border-radius:var(--dsw-radius-sm,7px)}\n.dsc-account h2{font-size:14px}.dsc-account p{color:var(--dsc-soft);font-size:12px}.dsc-account strong{font-size:24px;overflow-wrap:anywhere}\n\n/* ── trend ─────────────────────────────────────────────── */\n.dsc-trend{padding:13px 22px 14px;border-top:1px solid var(--dsc-line);background:color-mix(in oklab,var(--dsc-surface-2) 42%,transparent)}\n.dsc-trend-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}\n.dsc-trend-head h2{font-size:11.5px;font-weight:600;letter-spacing:.02em}\n.dsc-trend-head p{font-size:10.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.dsc-chart{display:flex;align-items:flex-end;gap:2px;height:66px;margin-top:9px}\n.dsc-col{position:relative;display:flex;flex:1;min-width:0;height:100%;flex-direction:column;justify-content:flex-end;border-radius:3px;transition:background .12s}\n.dsc-col:hover{background:color-mix(in oklab,var(--dsc-ink) 4%,transparent)}\n.dsc-col i{display:block;width:100%;border-radius:2px 2px 0 0;background:var(--dsc-accent);opacity:.65;transition:opacity .12s}\n.dsc-col:hover i,.dsc-col.is-now i{opacity:.95}\n.dsc-col.is-now i{box-shadow:0 0 0 1px color-mix(in oklab,var(--dsc-accent) 30%,transparent)}\n.dsc-axis{display:flex;gap:2px;margin-top:5px}\n.dsc-axis span{flex:1;min-width:0;text-align:center;font-size:9px;line-height:1.2;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-table-details{margin-top:9px;border-top:1px solid var(--dsc-line);padding-top:7px}\n.dsc-table-details>summary,.dsc-more>summary{list-style:none;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--dsc-mute)}\n.dsc-table-details>summary::-webkit-details-marker,.dsc-more>summary::-webkit-details-marker{display:none}\n.dsc-table-details>summary::before,.dsc-more>summary::before{content:\"\\203a\";display:inline-block;font-size:12px;line-height:1;transition:transform .12s}\n.dsc-table-details[open]>summary::before,.dsc-more[open]>summary::before{transform:rotate(90deg)}\n.dsc-table-wrap{margin-top:7px;max-height:210px;overflow:auto;overscroll-behavior:contain}\n.dsc-table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}\n.dsc-table th,.dsc-table td{padding:3px 5px;text-align:right;border-bottom:1px solid var(--dsc-line)}\n.dsc-table th:first-child,.dsc-table td:first-child{text-align:left}\n.dsc-table th{position:sticky;top:0;background:var(--dsc-surface);color:var(--dsc-mute);font-weight:500}\n.dsc-table tbody tr:last-child td{border-bottom:0}\n\n/* ── notices ───────────────────────────────────────────── */\n.dsc-alerts{display:flex;flex-direction:column;gap:3px;margin-top:13px}\n.dsc-alert{position:relative;padding-left:11px;font-size:11px;line-height:1.6;color:var(--dsc-mute)}\n.dsc-alert::before{content:\"\";position:absolute;left:0;top:.62em;width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.8}\n.dsc-alert.is-error{color:var(--dsw-alias-state-error-primary)}\n.dsc-alert.is-warn{color:var(--dsw-alias-state-warn-primary)}\n\n/* ── section heading ───────────────────────────────────── */\n.dsc-section{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:24px 0 4px}\n.dsc-section h2{font-size:13px;font-weight:600;letter-spacing:-.1px}\n.dsc-section p{margin-top:1px;font-size:10.5px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-section strong{flex:none;font-size:15px;font-weight:600;letter-spacing:-.2px;font-variant-numeric:tabular-nums}\n\n/* ── model rows ────────────────────────────────────────── */\n.dsc-models{border-top:1px solid var(--dsc-line)}\n.dsc-model{border-bottom:1px solid var(--dsc-line)}\n.dsc-model-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto 14px;align-items:center;gap:2px 12px;padding:12px 3px 11px;list-style:none;border-radius:var(--dsw-radius-sm,6px);transition:background .12s}\n.dsc-model-row::-webkit-details-marker{display:none}\n.dsc-model-row:hover{background:var(--dsc-hover)}\n.dsc-model-tag{align-self:start;margin-top:2px;padding:2px 6px;border-radius:5px;background:var(--dsc-surface-2);color:var(--dsc-mute);font-size:9px;font-weight:600;letter-spacing:.08em;line-height:1.45;white-space:nowrap}\n.dsc-model-name{min-width:0}\n.dsc-model-name b{display:block;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}\n.dsc-model-name small{display:block;overflow:hidden;font-size:10.5px;color:var(--dsc-mute);line-height:1.45;text-overflow:ellipsis;white-space:nowrap}\n.dsc-model-name .dsc-model-meta{margin-top:1px;color:var(--dsc-soft);opacity:.82;font-size:10px}\n.dsc-model-tokens{text-align:right}\n.dsc-model-tokens b{display:block;font-size:12px;font-weight:500;line-height:1.45;font-variant-numeric:tabular-nums}\n.dsc-model-tokens small{display:block;font-size:9px;letter-spacing:.05em;line-height:1.45;color:var(--dsc-mute);text-transform:uppercase}\n.dsc-model-cost{min-width:72px;text-align:right}\n.dsc-model-cost b{display:block;font-size:13px;font-weight:600;line-height:1.45;letter-spacing:-.1px;font-variant-numeric:tabular-nums}\n.dsc-model-cost small{display:block;font-size:10px;line-height:1.45;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-chev{display:grid;place-items:center;color:var(--dsc-mute);transition:transform .15s,color .15s}\n.dsc-model-row:hover .dsc-chev{color:var(--dsc-soft)}\n.dsc-model[open] .dsc-chev{transform:rotate(90deg)}\n.dsc-share{grid-column:1/-1;height:2px;margin-top:7px;border-radius:2px;background:var(--dsc-line);overflow:hidden}\n.dsc-share i{display:block;height:100%;border-radius:2px;background:var(--dsc-accent);opacity:.4;transition:width .2s ease}\n.dsc-model-detail{padding:2px 3px 13px;animation:dsc-fade .14s ease-out}\n.dsc-buckets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;padding:10px 12px;border-radius:var(--dsw-radius-sm,8px);background:color-mix(in oklab,var(--dsc-surface-2) 62%,transparent)}\n.dsc-bucket{min-width:0}\n.dsc-bucket span{display:block;font-size:10px;color:var(--dsc-mute);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.dsc-bucket b{display:block;margin-top:1px;font-size:12px;font-weight:600;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}\n.dsc-bucket small{display:block;font-size:10px;line-height:1.5;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n\n/* ── empty ─────────────────────────────────────────────── */\n.dsc-empty{display:flex;flex-direction:column;align-items:center;gap:3px;padding:42px 16px 38px;text-align:center;color:var(--dsc-mute)}\n.dsc-empty svg{width:20px;height:20px;margin-bottom:5px;opacity:.55}\n.dsc-empty p{font-size:12px;font-weight:500;color:var(--dsc-soft)}\n.dsc-empty small{font-size:11px;color:var(--dsc-mute)}\n\n/* ── footer, rules, rate editor ────────────────────────── */\n.dsc-foot{margin-top:22px;padding-top:12px;border-top:1px solid var(--dsc-line);font-size:10.5px;color:var(--dsc-mute)}\n.dsc-foot-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}\n.dsc-more{margin-top:9px}\n.dsc-prose{margin-top:7px;font-size:10.5px;line-height:1.7;color:var(--dsc-mute)}\n.dsc-prose p+p{margin-top:4px}\n.dsc-pricing{margin-top:28px;padding-top:14px;border-top:1px solid var(--dsc-line)}\n.dsc-pricing .dsc-section{margin-top:0}\n.dsc-rate-unit{flex:none;font-size:10.5px;color:var(--dsc-mute);letter-spacing:.02em}\n.dsc-rate-editor{margin-top:8px}\n.dsc-rate-note{margin-bottom:9px;font-size:10.5px;line-height:1.7;color:var(--dsc-mute)}\n.dsc-rate-list{display:flex;flex-direction:column;gap:8px}\n.dsc-rate-card{padding:10px 11px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-md,10px);background:var(--dsc-surface)}\n.dsc-rate-head{display:flex;align-items:center;gap:8px}\n.dsc-rate-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:2px 0;border:0;background:transparent;color:inherit;text-align:left}\n.dsc-rate-chevron{flex:none;color:var(--dsc-mute);font-size:14px;line-height:1;transition:transform .12s}\n.dsc-rate-card.is-open .dsc-rate-chevron{transform:rotate(90deg)}\n.dsc-rate-name{flex:none;max-width:46%;overflow:hidden;font-size:11.5px;font-weight:500;color:var(--dsc-ink);text-overflow:ellipsis;white-space:nowrap}\n.dsc-rate-summary{margin-left:auto;overflow:hidden;font-size:10.5px;color:var(--dsc-mute);text-overflow:ellipsis;white-space:nowrap}\n.dsc-rate-body{margin-top:8px}\n.dsc-rate-body .dsc-rate-key{width:100%;flex:none}\n.dsc-rate-key{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}\n.dsc-rate-key span,.dsc-rate-field span{font-size:12px;color:var(--dsc-soft);line-height:1.5}\n.dsc-rate-key input,.dsc-rate-field input{width:100%;height:34px;padding:0 9px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-sm,7px);background:var(--dsc-surface-2);font:13px/1.4 var(--dsw-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);font-variant-numeric:tabular-nums}\n.dsc-rate-key input:focus,.dsc-rate-field input:focus{border-color:var(--dsc-accent);outline:none;box-shadow:0 0 0 1px color-mix(in oklab,var(--dsc-accent) 35%,transparent)}\n.dsc-rate-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}\n.dsc-rate-field{display:flex;min-width:0;flex-direction:column;gap:3px}\n.dsc-rate-remove{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-mute);font-size:16px;line-height:1}\n.dsc-rate-remove:hover{background:var(--dsc-hover);color:var(--dsw-alias-state-error-primary)}\n.dsc-rate-empty{padding:18px 12px;border:1px dashed var(--dsc-line-strong);border-radius:var(--dsw-radius-md,10px);text-align:center;font-size:11px;color:var(--dsc-mute)}\n.dsc-rate-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}\n.dsc-rate-spacer{flex:1}\n.dsc-btn{display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border:1px solid var(--dsc-line);border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--dsc-soft);font-size:13px;white-space:nowrap}\n.dsc-btn:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc .dsc-btn--primary{border-color:transparent;background:var(--dsc-accent);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base))}\n.dsc .dsc-btn--primary:hover:not(:disabled){background:var(--dsc-accent);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base));text-decoration:underline;text-underline-offset:3px}\n.dsc-rate-msg{font-size:10.5px;color:var(--dsc-mute)}\n.dsc-rate-hint{margin-top:9px;font-size:10.5px;line-height:1.65;color:var(--dsc-mute)}\n\n/* ── provider balances ────────────────────────────────── */\n.dsc-balances{margin-top:28px;padding-top:14px;border-top:1px solid var(--dsc-line)}\n.dsc-balances .dsc-section{margin-top:0}\n.dsc-balance-list{margin-top:8px;border-top:1px solid var(--dsc-line)}\n.dsc-balance-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:9px 2px;border-bottom:1px solid var(--dsc-line);font-size:11.5px}\n.dsc-balance-row span{flex:none;color:var(--dsc-mute)}\n.dsc-balance-row b{font-weight:500;text-align:right;color:var(--dsc-soft);overflow-wrap:anywhere}\n.dsc-balance-row.is-error b{color:var(--dsw-alias-state-error-primary)}\n.dsc-balance-loading,.dsc-balance-error,.dsc-balance-empty,.dsc-balance-note{margin-top:8px;font-size:11px;line-height:1.65;color:var(--dsc-mute)}\n.dsc-balance-note{margin-top:9px;font-size:10.5px}\n.dsc-balance-error{color:var(--dsw-alias-state-error-primary)}\n.dsc-custom-balance{margin-top:14px;padding-top:12px;border-top:1px solid var(--dsc-line)}\n.dsc-custom-balance>summary{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:11.5px;font-weight:600;color:var(--dsc-ink);list-style:none}\n.dsc-custom-balance>summary::-webkit-details-marker{display:none}\n.dsc-custom-balance>summary::before{content:'\\203A';flex:none;font-size:13px;color:var(--dsc-mute);transition:transform .12s}\n.dsc-custom-balance[open]>summary::before{transform:rotate(90deg)}\n.dsc-custom-balance>summary small{font-weight:400;color:var(--dsc-mute)}\n\n/* ── composer dock pill ────────────────────────────────── */\n.dsc-anchor{display:inline-flex;min-width:0;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}\n.dsc-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 7px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;line-height:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;transition:background .12s,color .12s}\n.dsc-pill:hover,.dsc-pill[aria-expanded=\"true\"]{background:var(--dsc-hover,var(--dsw-alias-interactive-bg-hover));color:var(--dsw-alias-label-secondary)}\n.dsc-pill:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary));outline-offset:2px}\n.dsc-pill svg{width:13px;height:13px}\n.dsc-pill b{font-weight:500;color:var(--dsw-alias-label-secondary)}\n.dsc-pill i{font-style:normal;opacity:.45;margin:0 1px}\n.dsc-pill-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;opacity:.85}\n\n/* ── anchored cost popover ─────────────────────────────── */\n/* Portaled to the body, so it declares the same token aliases as .dsc. */\n.dsc-pop{\n  --dsc-line:var(--dsw-alias-border-l1);\n  --dsc-line-2:var(--dsw-alias-border-l2);\n  --dsc-ink:var(--dsw-alias-label-primary);\n  --dsc-soft:var(--dsw-alias-label-secondary);\n  --dsc-mute:var(--dsw-alias-label-tertiary);\n  --dsc-hover:var(--dsw-alias-interactive-bg-hover);\n  --dsc-accent:var(--dsw-alias-brand-primary);\n  position:fixed;\n  z-index:1200;\n  box-sizing:border-box;\n  padding:13px 14px 11px;\n  overflow:auto;\n  overscroll-behavior:contain;\n  border:1px solid var(--dsc-line-2);\n  border-radius:var(--dsw-radius-lg,12px);\n  background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));\n  box-shadow:0 16px 40px rgb(0 0 0/.18),0 2px 8px rgb(0 0 0/.06);\n  color:var(--dsc-ink);\n  font:13px/1.55 var(--dsw-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);\n  animation:dsc-pop-in .14s ease-out;\n  cursor:default;\n}\n.dsc-pop:focus{outline:none}\n.dsc-pop *{box-sizing:border-box}\n.dsc-pop :focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsc-accent));outline-offset:2px}\n.dsc-pop-body{min-width:0}\n.dsc-pop-head{display:flex;align-items:center;justify-content:space-between;gap:12px}\n.dsc-pop-title{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:600;line-height:1.5;white-space:nowrap}\n.dsc-pop-title svg{color:var(--dsc-mute)}\n.dsc-pop-cost{flex:none;font-size:18px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums;white-space:nowrap}\n.dsc-pop-sub{display:flex;align-items:center;gap:5px;margin-top:1px;font-size:12px;color:var(--dsc-mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}\n.dsc-pop-sub span{min-width:0;overflow:hidden;text-overflow:ellipsis}\n.dsc-pop-sub i{font-style:normal;opacity:.45}\n.dsc-pop-rule{height:1px;margin:10px 0 7px;background:var(--dsc-line)}\n.dsc-pop-rows{display:flex;flex-direction:column}\n.dsc-pop-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;padding:3px 0;font-size:13px}\n.dsc-pop-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsc-mute)}\n.dsc-pop-row>b{font-weight:500;color:var(--dsc-soft);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}\n.dsc-pop-row>small{min-width:60px;font-size:12.5px;font-weight:500;color:var(--dsc-ink);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}\n.dsc-pop-note{margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-state-warn-primary)}\n.dsc-pop-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:var(--dsc-mute);font-variant-numeric:tabular-nums}\n.dsc-pop-foot>span{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n.dsc-pop-foot b{font-weight:500;color:var(--dsc-soft)}\n.dsc-pop-foot i{font-style:normal;opacity:.45}\n.dsc-pop-refresh{display:grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dsc-mute);cursor:pointer}\n.dsc-pop-refresh:hover:not(:disabled){background:var(--dsc-hover);color:var(--dsc-ink)}\n.dsc-pop-refresh:disabled{opacity:.45;cursor:default}\n.dsc-pop-refresh svg{width:14px;height:14px}\n.dsc-pop-refresh .is-spinning{animation:dsc-spin .9s linear infinite}\n\n@keyframes dsc-fade{from{opacity:0}to{opacity:1}}\n@keyframes dsc-pop-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}\n@keyframes dsc-spin{to{transform:rotate(360deg)}}\n\n/* ── responsive ────────────────────────────────────────── */\n@container(max-width:640px){\n  .dsc-scope{margin-top:14px}\n  .dsc-tab{padding:0 9px 9px}\n  .dsc-tab:first-child{padding-left:0}\n  .dsc-hero{padding:18px 16px 15px}\n  .dsc-value b{font-size:33px;letter-spacing:-1.2px}\n  .dsc-value .dsc-cur{font-size:17px}\n  .dsc-composition{padding:0 16px 14px}\n  .dsc-trend{padding:12px 16px 13px}\n  .dsc-buckets{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .dsc-rate-fields{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .dsc-rate-summary{display:none}\n  .dsc-section{margin-top:20px}\n}\n@container(max-width:460px){\n  .dsc-scope{align-items:flex-start;flex-direction:column;gap:4px}\n  .dsc-sheet-tabs button{font-size:12px}\n  .dsc-legend{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .dsc-model-row{grid-template-columns:auto minmax(0,1fr) auto 14px}\n  .dsc-model-tokens{display:none}\n  .dsc-model-cost{min-width:64px}\n  .dsc-month span{display:none}\n  .dsc-foot-line{justify-content:flex-start}\n}\n@media(max-width:600px){\n  .dsc{padding:20px 16px 16px}\n  .dsc-pill-sub,.dsc-pill i{display:none}\n}\n@media(prefers-reduced-motion:reduce){\n  .dsc,.dsc *,.dsc-pop,.dsc-pop *{animation:none!important;transition:none!important}\n}\n@media(forced-colors:active){\n  .dsc-sheet-tabs button[aria-selected=\"true\"]{outline:1px solid Highlight;outline-offset:-2px}\n  .dsc-panel,.dsc-model-tag,.dsc-buckets,.dsc-rate-card,.dsc-rate-empty,.dsc-btn,.dsc-pop,.dsc-pop-refresh{border:1px solid CanvasText}\n  .dsc-col i,.dsc-share i,.dsc-progress i,.dsc-tab[aria-pressed=\"true\"]::after{background:Highlight}\n}\n";
 
     const NS='session-cost', DASH='\u2014';
     let popoverSeq=0;
@@ -274,6 +626,12 @@ function normalizeBalance(result) {
       return n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
     };
     const money=n=>Number.isFinite(n)?'\u00a5'+amount(n):DASH;
+    const knownCost=s=>pricingStatus(s)==='unknown'?null:s.cost;
+    function costLabel(summary,value=summary.cost) {
+      const status=pricingStatus(summary);
+      if(status==='unknown')return '待核对';
+      return status==='partial'?`已计价 ${money(value)}`:money(value);
+    }
     const compact=n=>Number.isFinite(n)?new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(n):DASH;
     const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':DASH;
     const cacheHit=summary=>summary&&summary.input+summary.cacheRead+summary.cacheWrite>0?pct(summary.cacheRate):DASH;
@@ -295,21 +653,24 @@ function normalizeBalance(result) {
     //#endregion
 
     //#region ledger
-    function createLedger(remote) {
+    function createLedger(remote,fetchIndex) {
       let state={records:[],failures:[],sessions:0,updatedAt:0,rates:{},status:'idle',progress:null,error:undefined};
-      let active, busy=false, controller, timer, soon, trailing=false;
+      let active, busy=false, controller, timer, soon, trailing=false, disposed=false;
+      let lastStarted=0;
       const listeners=new Set(), cache=new Map(), summaries=new Map();
       const publish=(patch,resetSummaries=true)=>{
         state={...state,...patch};
         if(resetSummaries)summaries.clear();
         for(const fn of listeners)fn();
       };
-      const refresh=()=>{
+      const refresh=(options={})=>{
+        if(disposed)return;
         if(active)return active;
         if(soon){clearTimeout(soon);soon=undefined;}
         trailing=false;
         controller=new AbortController();
         busy=true;
+        lastStarted=Date.now();
         // Status-only update: records and rates are unchanged, so keep the
         // folded summaries and let the panel render at once.
         publish({status:'loading',error:undefined,progress:null},false);
@@ -322,9 +683,22 @@ function normalizeBalance(result) {
           reportedAt=now;
           publish({progress:{done,total}},false);
         };
-        active=loadLedger(remote,{cache,signal:controller.signal,progress:report})
-          .then(result=>publish({...result,status:'ready',progress:null}))
-          .catch(error=>{if(!controller.signal.aborted)publish({status:'error',error:error.message,progress:null});})
+        const {signal}=controller;
+        const forceVerify=options.forceVerify===true;
+        const readSessions=()=>loadLedger(remote,{cache,signal,progress:report,forceVerify});
+        active=readLedgerSnapshot(fetchIndex,readSessions,{signal,forceVerify})
+          .then(result=>{
+            if(disposed)return;
+            const same=result.records.length===state.records.length&&result.records.every((row,index)=>row===state.records[index]);
+            publish({...result,records:same?state.records:result.records,status:'ready',progress:null},!same);
+          })
+          .catch(error=>{
+            if(signal.aborted||disposed)return;
+            // A connection may lose access between refreshes. Discard its last
+            // totals until a new authorized snapshot has been delivered.
+            cache.clear();
+            publish({status:'error',error:error.message,progress:null,records:[],failures:[],sessions:0,updatedAt:0,stats:null});
+          })
           .finally(()=>{
             busy=false;active=undefined;
             // Tokens that arrived during the scan are not in its snapshot; run
@@ -336,12 +710,15 @@ function normalizeBalance(result) {
       // Streaming tokens arrive far faster than a full ledger read; coalesce
       // them into one trailing refresh instead of starting a scan per chunk.
       const refreshSoon=(delay=1500)=>{
+        if(disposed||document.visibilityState==='hidden')return;
         if(busy){trailing=true;return;}
         if(soon)return;
-        soon=setTimeout(()=>{soon=undefined;void refresh();},delay);
+        // A streaming turn may update its token projection many times a second.
+        const wait=Math.max(delay,15000-(Date.now()-lastStarted));
+        soon=setTimeout(()=>{soon=undefined;if(listeners.size&&document.visibilityState!=='hidden')void refresh();},wait);
       };
-      const tick=()=>{if(document.visibilityState!=='hidden')void refresh();};
-      const onVisible=()=>{if(document.visibilityState==='visible')void refresh();};
+      const tick=()=>{if(document.visibilityState!=='hidden'&&Date.now()-state.updatedAt>=60000)void refresh();};
+      const onVisible=()=>{if(document.visibilityState==='visible'&&Date.now()-state.updatedAt>=15000)void refresh();};
       return {
         setRates:rates=>publish({rates}),
         // One folded summary per filter, reused across the hero, chart, table and
@@ -363,6 +740,7 @@ function normalizeBalance(result) {
         getSnapshot:()=>state,
         refresh,refreshSoon,
         dispose(){
+          disposed=true;
           controller?.abort();
           trailing=false;
           if(soon)clearTimeout(soon);
@@ -372,13 +750,12 @@ function normalizeBalance(result) {
         },
       };
     }
-    function useLedger(ledger,maxAge=0) {
+    function useLedger(ledger,maxAge=60000) {
       const state=React.useSyncExternalStore(ledger.subscribe,ledger.getSnapshot,ledger.getSnapshot);
-      // Opening the full panel is an explicit request for current numbers; the
-      // small popover accepts a few seconds of cache instead of rescanning.
+      // Reopening a recently visited page shares its accepted ledger snapshot.
       React.useEffect(()=>{
         const updatedAt=ledger.getSnapshot().updatedAt;
-        if(!updatedAt||maxAge===0||Date.now()-updatedAt>maxAge)void ledger.refresh();
+        if(!updatedAt||Date.now()-updatedAt>maxAge)void ledger.refresh();
       },[ledger,maxAge]);
       return state;
     }
@@ -422,14 +799,14 @@ function normalizeBalance(result) {
       const max=Math.max(peak.cost,.000001);
       const axisEvery=kind==='hour'?6:Math.max(1,Math.ceil(points.length/6));
       const caption=peak.cost>0
-        ? `${truncated?'\u6700\u8fd1 60 \u5929 \u00b7 ':''}\u5cf0\u503c ${kind==='hour'?`${pad(peak.slot)}:00`:shortDay(peak.key)} \u00b7 ${money(peak.cost)}`
-        : '\u6682\u65e0\u6d88\u8d39';
+        ? `${truncated?'最近 60 天 / ':''}峰值 ${kind==='hour'?`${pad(peak.slot)}:00`:shortDay(peak.key)}　${peak.label}`
+        : '暂无已计价消费';
       return h('div',{className:'dsc-trend'},
         h('div',{className:'dsc-trend-head'},
           h('h2',null,kind==='hour'?'\u5206\u65f6\u6d88\u8d39':'\u6bcf\u65e5\u6d88\u8d39'),
           h('p',null,caption)),
         h('div',{className:'dsc-chart',role:'img','aria-label':kind==='hour'?'\u5206\u65f6\u6d88\u8d39\u56fe':'\u6bcf\u65e5\u6d88\u8d39\u56fe'},points.map(point=>
-          h('div',{className:'dsc-col'+(point.now?' is-now':''),key:point.key,title:`${point.title} \u00b7 ${money(point.cost)} \u00b7 ${count(point.tokens)} tokens \u00b7 ${count(point.calls)} \u6b21`},
+          h('div',{className:'dsc-col'+(point.now?' is-now':''),key:point.key,title:`${point.title} · ${point.label} · ${count(point.tokens)} tokens · ${count(point.calls)} 次`},
             h('i',{style:{height:`${point.cost?Math.max(2,point.cost/max*100):0}%`}})))),
         h('div',{className:'dsc-axis','aria-hidden':'true'},points.map((point,index)=>
           h('span',{key:point.key},index%axisEvery===0?point.axis:'\u00a0'))),
@@ -439,14 +816,18 @@ function normalizeBalance(result) {
             h('thead',null,h('tr',null,['\u65f6\u6bb5','\u6d88\u8d39','Tokens','\u8c03\u7528'].map(key=>h('th',{key},key)))),
             h('tbody',null,points.map(point=>h('tr',{key:point.key},
               h('td',null,kind==='hour'?`${pad(point.slot)}:00`:point.key),
-              h('td',null,money(point.cost)),
+               h('td',null,point.label),
               h('td',null,count(point.tokens)),
               h('td',null,count(point.calls)))))))));
     }
 
     // A small anchored surface, never a full-screen modal. It portals to the
     // body because the docked composer clips fixed descendants.
-    function Popover({id,anchorRef,label,onClose,children}) {
+    function Popover({id,anchorRef,label,onClose,children,useDocumentPortal,useDocumentViewport}) {
+      const Portal=useDocumentPortal?.();
+      const viewport=useDocumentViewport?.();
+      const page=anchorRef.current?.ownerDocument ?? document;
+      const view=page.defaultView ?? window;
       const panel=React.useRef(null);
       const focused=React.useRef(false);
       const skipRestore=React.useRef(false);
@@ -457,27 +838,29 @@ function normalizeBalance(result) {
         const place=()=>{
           const rect=anchorRef.current?.getBoundingClientRect();
           if(!rect)return;
-          const width=Math.min(340,window.innerWidth-24);
-          const left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));
+          const viewportWidth=viewport?.width ?? view.innerWidth;
+          const viewportHeight=viewport?.height ?? view.innerHeight;
+          const width=Math.min(340,viewportWidth-24);
+          const left=Math.max(12,Math.min(rect.left,viewportWidth-width-12));
           const above=rect.top-12;
           const next=above>=220
-            ?{left,width,bottom:window.innerHeight-rect.top+8,maxHeight:Math.max(200,above-8)}
-            :{left,width,top:rect.bottom+8,maxHeight:Math.max(200,window.innerHeight-rect.bottom-20)};
+            ?{left,width,bottom:viewportHeight-rect.top+8,maxHeight:Math.max(200,above-8)}
+            :{left,width,top:rect.bottom+8,maxHeight:Math.max(200,viewportHeight-rect.bottom-20)};
           setPosition(current=>current&&['left','width','bottom','top','maxHeight'].every(key=>current[key]===next[key])?current:next);
         };
         place();
-        window.addEventListener('resize',place);
-        window.addEventListener('scroll',place,true);
-        const observer=typeof ResizeObserver==='function'?new ResizeObserver(place):null;
+        view.addEventListener('resize',place);
+        view.addEventListener('scroll',place,true);
+        const observer=view.ResizeObserver?new view.ResizeObserver(place):null;
         if(observer&&anchorRef.current)observer.observe(anchorRef.current);
         return ()=>{
-          window.removeEventListener('resize',place);
-          window.removeEventListener('scroll',place,true);
+          view.removeEventListener('resize',place);
+          view.removeEventListener('scroll',place,true);
           observer?.disconnect();
         };
-      },[anchorRef]);
+      },[anchorRef,view,viewport]);
       React.useEffect(()=>{
-        const previous=document.activeElement;
+        const previous=page.activeElement;
         const onDown=event=>{
           if(panel.current?.contains(event.target))return;
           if(anchorRef.current?.contains(event.target))return;
@@ -485,14 +868,14 @@ function normalizeBalance(result) {
           close.current();
         };
         const onKey=event=>{if(event.key==='Escape'){event.preventDefault();close.current();}};
-        document.addEventListener('pointerdown',onDown,true);
-        document.addEventListener('keydown',onKey);
+        page.addEventListener('pointerdown',onDown,true);
+        page.addEventListener('keydown',onKey);
         return ()=>{
-          document.removeEventListener('pointerdown',onDown,true);
-          document.removeEventListener('keydown',onKey);
+          page.removeEventListener('pointerdown',onDown,true);
+          page.removeEventListener('keydown',onKey);
           if(!skipRestore.current)previous?.focus?.();
         };
-      },[anchorRef]);
+      },[anchorRef,page]);
       React.useEffect(()=>{
         if(position&&!focused.current){focused.current=true;panel.current?.focus();}
       },[position]);
@@ -505,19 +888,19 @@ function normalizeBalance(result) {
           close.current();
         },
         style:{left:position.left,width:position.width,maxHeight:position.maxHeight,...(position.bottom!==undefined?{bottom:position.bottom}:{top:position.top})}},children);
-      return portal?portal(body,document.body):body;
+      if(Portal)return h(Portal,null,body);
+      return portal?portal(body,page.body):body;
     }
     //#endregion
 
     //#region dashboard
-    const RANGE_LABEL={today:'\u4eca\u65e5\u6d88\u8d39',month:'\u672c\u6708\u6d88\u8d39',all:'\u7d2f\u8ba1\u6d88\u8d39',session:'\u672c\u4f1a\u8bdd\u6d88\u8d39'};
 
     function ModelRow({model,total}) {
       const name=(model.model??'').toLowerCase();
       const tag=/pro/.test(name)?'PRO':/flash/.test(name)?'FLASH':'MODEL';
       const share=total>0?model.cost/total:0;
       const pending=(model.unpriced??0)+(model.invalid??0);
-      const cost=pending>=model.calls?DASH:money(model.cost);
+      const cost=costLabel(model);
       const tps=Number.isFinite(model.tps)&&model.tps>0?`${model.tps.toFixed(1)} TPS`:'TPS \u2014';
       return h('details',{className:'dsc-model'},
         h('summary',{className:'dsc-model-row'},
@@ -543,31 +926,20 @@ function normalizeBalance(result) {
           ].map(([key,label])=>h('div',{className:'dsc-bucket',key},
             h('span',null,label),
             h('b',null,compact(model[key])),
-            h('small',null,money(model.costs?.[key]??0)))))));
+            h('small',null,costLabel(model,model.costs[key])))))));
     }
 
-    function WebRow({web,total}) {
-      const share=total>0?web.cost/total:0;
+    function WebRow({web}) {
       return h('details',{className:'dsc-model'},
         h('summary',{className:'dsc-model-row'},
           h('span',{className:'dsc-model-tag'},'WEB'),
-          h('span',{className:'dsc-model-name'},
-            h('b',null,'\u7f51\u9875\u68c0\u7d22'),
-            h('small',null,`\u641c\u7d22 ${count(web.search)} \u6b21 \u00b7 \u6293\u53d6 ${count(web.fetch)} \u6b21`)),
-          h('span',{className:'dsc-model-tokens'},
-            h('b',null,count(web.requests)),
-            h('small',null,'\u6b21')),
-          h('span',{className:'dsc-model-cost'},
-            h('b',null,money(web.cost)),
-            h('small',null,total>0?pct(share):'\u2014')),
-          h('span',{className:'dsc-chev'},h(IconChevron,{size:12})),
-          h('span',{className:'dsc-share','aria-hidden':'true'},h('i',{style:{width:`${Math.max(0,Math.min(100,share*100))}%`}}))),
+          h('span',{className:'dsc-model-name'},h('b',null,'网页检索'),
+            h('small',null,`搜索 ${count(web.search)} 次 · 抓取 ${count(web.fetch)} 次`)),
+          h('span',{className:'dsc-model-cost'},h('b',null,'费用待核对'))),
         h('div',{className:'dsc-model-detail'},
-          h('div',{className:'dsc-buckets'},
-            h('div',{className:'dsc-bucket'},h('span',null,'\u641c\u7d22'),h('b',null,count(web.search)),h('small',null,money(web.search*WEB_PRICE.search))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u6293\u53d6'),h('b',null,count(web.fetch)),h('small',null,money(web.fetch*WEB_PRICE.fetch))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u5408\u8ba1'),h('b',null,count(web.requests)),h('small',null,money(web.cost))),
-            h('div',{className:'dsc-bucket'},h('span',null,'\u5355\u4ef7'),h('b',null,'\u00a50.005'),h('small',null,'\u6bcf\u6b21\u6210\u529f\u8bf7\u6c42')))));
+          h('p',null,`成功的搜索调用共含 ${count(web.queries)} 条已知查询（每批去重）` +
+            (web.unknownBatches ? `，另有 ${count(web.unknownBatches)} 批缺少查询数。` : '。')),
+          h('p',null,'直接 Search / Fetch API 参考价 ¥0.005／请求。默认 HTTP 抓取免费。日志未标明每次调用使用的提供方，网页费用未计入合计。')));
     }
     //#endregion
 
@@ -603,7 +975,7 @@ function normalizeBalance(result) {
         if(next.has(id))next.delete(id);else next.add(id);
         return next;
       });
-      const rateSummary=row=>[row.input&&`输入 ${row.input}`,row.cacheRead&&`缓存读 ${row.cacheRead}`,row.output&&`输出 ${row.output}`].filter(Boolean).join(' · ')||'点击展开填写单价';
+      const rateSummary=row=>[row.input&&`输入 ${row.input}`,row.output&&`输出 ${row.output}`].filter(Boolean).join(' / ')||'展开填写单价';
       const number=(text,fallback)=>{
         if(text.trim()==='')return fallback;
         const value=Number(text);
@@ -630,15 +1002,22 @@ function normalizeBalance(result) {
         });
         if(errors.length){setMessage(errors[0]);return;}
         try{
-          const accepted=await rateForm.set('rates',JSON.stringify(result));
+          // Persist only departures from the built-in list, so a later release can
+          // still refresh a default the user never changed.
+          const custom=Object.fromEntries(Object.entries(result).filter(([key,rate])=>{
+            const builtin=DEFAULT_RATES[key];
+            return !builtin||['input','cacheRead','cacheWrite','output'].some(k=>rate[k]!==builtin[k]);
+          }));
+          const accepted=await rateForm.set('rates',JSON.stringify(custom));
           setMessage(accepted?'单价已保存，历史记录会按新价格重新计算':'保存失败，请重试');
-          if(accepted)setOpen(new Set());
+          if(accepted){setRows(rowsFromRates(mergeRates(custom)));setOpen(new Set());}
         }catch(error){setMessage(error.message);}
       };
       const reset=async()=>{
         try{
-          const accepted=await rateForm.set('rates','{}');
-          setMessage(accepted?'已清空自定义单价':'保存失败，请重试');
+           const accepted=await rateForm.set('rates','{}');
+           if(accepted){setRows(rowsFromRates(DEFAULT_RATES));setOpen(new Set());}
+          setMessage(accepted?'已清空自定义单价，恢复内置价':'保存失败，请重试');
         }catch(error){setMessage(error.message);}
       };
       const field=(row,key,label,placeholder='0')=>h('label',{className:'dsc-rate-field'},
@@ -647,7 +1026,6 @@ function normalizeBalance(result) {
           'aria-label':`${row.key||'新模型'} 的${label}`,
           onChange:event=>change(row.id,key,event.target.value)}));
       return h('div',{className:'dsc-rate-editor'},
-        h('p',{className:'dsc-rate-note'},'为第三方模型添加或覆盖单价；缓存写入留空时按输入价，缓存读取留空按 0。自定义单价不参与峰谷折扣；DeepSeek 模型使用内置峰谷价，不需要添加。'),
         rows.length>0?h('div',{className:'dsc-rate-list'},rows.map(row=>{
           const isOpen=open.has(row.id);
           return h('div',{className:`dsc-rate-card${isOpen?' is-open':''}`,key:row.id},
@@ -697,6 +1075,78 @@ function normalizeBalance(result) {
       } catch { return null; }
     }
 
+    const blankCustomBalance={label:'',url:'',apiKeyEnv:'',amount:'',currency:'',scale:'',authHeader:'',authScheme:''};
+    // Show the saved JSON in plain inputs; an unreadable value stays an error the
+    // operator can overwrite instead of silently reading as "not configured".
+    function customBalanceDraft(raw) {
+      if(!raw||!raw.trim())return {...blankCustomBalance};
+      try {
+        const data=JSON.parse(raw);
+        return {
+          label:typeof data.label==='string'?data.label:'',
+          url:typeof data.url==='string'?data.url:'',
+          apiKeyEnv:typeof data.apiKeyEnv==='string'?data.apiKeyEnv:'',
+          amount:typeof data.map?.amount==='string'?data.map.amount:(typeof data.amountPath==='string'?data.amountPath:''),
+          currency:typeof data.map?.currency==='string'?data.map.currency:(typeof data.currencyPath==='string'?data.currencyPath:''),
+          scale:data.scale===undefined?'':String(data.scale),
+          authHeader:typeof data.authHeader==='string'?data.authHeader:'',
+          authScheme:typeof data.authScheme==='string'?data.authScheme:'',
+        };
+      } catch { return {...blankCustomBalance,invalid:true}; }
+    }
+
+    function CustomBalanceEditor({rateForm,config}) {
+      const raw=typeof config?.value?.customBalance==='string'?config.value.customBalance:'';
+      const [draft,setDraft]=React.useState(()=>customBalanceDraft(raw));
+      const [message,setMessage]=React.useState('');
+      React.useEffect(()=>{setDraft(customBalanceDraft(raw));},[raw]);
+      const change=(field,value)=>setDraft(current=>({...current,[field]:value}));
+      const save=async()=>{
+        const spec={
+          ...(draft.label.trim()?{label:draft.label.trim()}:{}),
+          url:draft.url.trim(),
+          ...(draft.apiKeyEnv.trim()?{apiKeyEnv:draft.apiKeyEnv.trim()}:{}),
+          map:{amount:draft.amount.trim(),...(draft.currency.trim()?{currency:draft.currency.trim()}:{})},
+          ...(draft.scale.trim()?{scale:Number(draft.scale)}:{}),
+          ...(draft.authHeader.trim()?{authHeader:draft.authHeader.trim()}:{}),
+          ...(draft.authScheme?{authScheme:draft.authScheme}:{}),
+        };
+        try{
+          parseCustomBalance(JSON.stringify(spec)); // validate before persisting
+          const accepted=await rateForm.set('customBalance',JSON.stringify(spec));
+          setMessage(accepted?'已保存，5 分钟内刷新；也可在输入框执行 /provider-balance custom 立即查询':'保存失败，请重试');
+        }catch(error){setMessage(error.message);}
+      };
+      const clear=async()=>{
+        try{
+           const accepted=await rateForm.set('customBalance','');
+           if(accepted)setDraft(customBalanceDraft(''));
+          setMessage(accepted?'已清除自定义余额接口':'保存失败，请重试');
+        }catch(error){setMessage(error.message);}
+      };
+      const field=(key,label,placeholder)=>h('label',{className:'dsc-rate-field'},
+        h('span',null,label),
+        h('input',{type:'text',value:draft[key],placeholder,spellCheck:false,autoComplete:'off','aria-label':label,
+          onChange:event=>change(key,event.target.value)}));
+      return h('details',{className:'dsc-custom-balance'},
+        h('summary',null,'自定义余额接口',h('small',null,raw.trim()?'已配置':'未配置')),
+        h('div',{className:'dsc-rate-body'},
+          h('p',{className:'dsc-rate-note'},'接口需支持 GET 并返回 JSON。'),
+          h('div',{className:'dsc-rate-fields'},
+            field('label','名称（可选）','Midecode'),
+            field('url','URL','https://example.com/api/user/self'),
+            field('apiKeyEnv','Key 环境变量名','MIDECODE_API_KEY'),
+            field('amount','金额字段路径','data.balance'),
+            field('currency','币种字段路径（可选）','data.currency'),
+            field('scale','数值缩放（可选，默认 1）','1'),
+            field('authHeader','鉴权头（可选）','Authorization'),
+            field('authScheme','鉴权前缀（可选）','Bearer ')),
+          h('div',{className:'dsc-rate-actions'},
+            h('button',{type:'button',className:'dsc-btn dsc-btn--primary',onClick:()=>void save()},'保存接口'),
+            h('button',{type:'button',className:'dsc-btn',onClick:()=>void clear()},'清除'),
+            h('span',{className:'dsc-rate-msg',role:'status'},message))));
+    }
+
     function BalancePanel({rateForm}) {
       const config = useFormSnapshot(rateForm);
       const data = parseBalances(config?.value?.balances);
@@ -712,30 +1162,56 @@ function normalizeBalance(result) {
                 h('span', null, row.label),
                 h('b', null, row.detail))))
           : h('p', {className: 'dsc-balance-empty'}, data ? '余额数据为空，稍后自动重试' : '等待 Host 更新余额…'),
-        h('p', {className: 'dsc-balance-note'}, '失败会保留原因，不显示为 0。'));
+        h(CustomBalanceEditor,{rateForm,config}));
+    }
+
+    const sheets=[['overview','总览'],['models','模型明细'],['wallet','余额'],['rates','单价']];
+    const buckets=[['input','未缓存输入'],['cacheRead','缓存读取'],['cacheWrite','缓存写入'],['output','输出']];
+
+    function Composition({summary}) {
+      return h('div',{className:'dsc-composition'},
+        h('h2',null,'费用构成'),
+        h('div',{className:'dsc-band','aria-hidden':true},buckets.map(([key])=>
+          summary.costs[key]>0?h('i',{key,'data-bucket':key,style:{flexGrow:summary.costs[key]/summary.cost}}):null)),
+        h('dl',{className:'dsc-legend'},buckets.map(([key,label])=>h('div',{key},
+          h('dt',null,h('i',{'data-bucket':key,'aria-hidden':true}),label),
+          h('dd',null,money(summary.costs[key]))))));
     }
 
     function Dashboard({ledger,sessionId,rateForm,readAccountBalance}) {
       const state=useLedger(ledger);
-      const [period,setPeriod]=React.useState('today');
+      const [selectedPeriod,setPeriod]=React.useState('today');
+      const period=selectedPeriod==='session'&&!sessionId?'today':selectedPeriod;
+      const [sheet,setSheet]=React.useState('overview');
+      const ledgerId=React.useId();
+      const sheetTabs=sheets.filter(([key])=>key!=='rates'||rateForm);
+      const panelProps=key=>({id:`${ledgerId}-${key}`,role:'tabpanel','aria-labelledby':`${ledgerId}-tab-${key}`,hidden:sheet!==key,tabIndex:0});
+      function navigate(event,index) {
+        const last=sheetTabs.length-1;
+        const next={Home:0,End:last,ArrowLeft:(index+last)%sheetTabs.length,ArrowRight:(index+1)%sheetTabs.length}[event.key];
+        if(next===undefined)return;
+        event.preventDefault();
+        setSheet(sheetTabs[next][0]);
+        event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
+      }
       const [month,setMonth]=React.useState(()=>dateKey(Date.now()).slice(0,7));
       const [balanceState,refreshBalance]=useBalance(readAccountBalance);
 
       const today=dateKey(Date.now()), currentMonth=today.slice(0,7);
-      const monthSummary=ledger.summary({month:currentMonth});
-      const railFact=period==='month'?['\u5168\u90e8\u7d2f\u8ba1',ledger.summary({}).cost]:['\u672c\u6708\u7d2f\u8ba1',monthSummary.cost];
       const summary=ledger.summary(period==='today'?{day:today}:period==='month'?{month}:period==='session'?{sessionId}:{});
-      const rateSuggestions=[...new Set([...ledger.summary({}).models.map(model=>`${model.provider}/${model.model}`),...Object.keys(state.rates??{})])].sort();
+      const rateSuggestions=sheet==='rates'?[...new Set([...ledger.summary({}).models.map(model=>`${model.provider}/${model.model}`),...Object.keys(state.rates??{})])].sort():[];
       const balance=readBalance(balanceState);
       const loading=state.status==='loading';
       const unavailable=!state.updatedAt;
       const pending=summary.unpriced+summary.invalid;
 
       const chart=React.useMemo(()=>{
+        if(sheet!=='overview')return {kind:'day',points:[],truncated:false};
+        const slice=options=>ledger.summary(period==='session'?{...options,sessionId}:options);
         const currentHour=beijing(Date.now()).getUTCHours();
         const hourly=key=>Array.from({length:24},(_,slot)=>{
-          const value=ledger.summary({day:key,hour:slot});
-          return {key:`${key}:${slot}`,slot,axis:pad(slot),title:`${key} ${pad(slot)}:00`,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today&&slot===currentHour};
+          const value=slice({day:key,hour:slot});
+          return {key:`${key}:${slot}`,slot,axis:pad(slot),title:`${key} ${pad(slot)}:00`,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today&&slot===currentHour};
         });
         if(period==='today')return {kind:'hour',points:hourly(today),truncated:false};
         if(period==='month'){
@@ -743,29 +1219,26 @@ function normalizeBalance(result) {
           const length=month===currentMonth?Number(today.slice(8,10)):daysInMonth(month);
           return {kind:'day',truncated:false,points:Array.from({length},(_,index)=>{
             const key=`${month}-${pad(index+1)}`, value=ledger.summary({day:key});
-            return {key,axis:String(index+1),title:key,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today};
+            return {key,axis:String(index+1),title:key,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today};
           })};
         }
         if(summary.days.length===0)return {kind:'day',points:[],truncated:false};
         if(summary.days.length===1)return {kind:'hour',points:hourly(summary.days[0].day),truncated:false};
         const window=dailyWindow(summary.days.map(entry=>entry.day));
         return {kind:'day',truncated:window.truncated,points:window.days.map(key=>{
-          const value=ledger.summary({day:key});
-          return {key,axis:dayAxis(key),title:key,cost:value.cost,calls:value.calls,tokens:value.totalTokens,now:key===today};
+          const value=slice({day:key});
+          return {key,axis:dayAxis(key),title:key,cost:knownCost(value),label:costLabel(value),calls:value.calls,tokens:value.totalTokens,now:key===today};
         })};
-      },[period,month,currentMonth,today,summary,ledger]);
+      },[sheet,period,month,currentMonth,today,summary,ledger,sessionId]);
 
-      const eyebrow=period==='today'?`${RANGE_LABEL.today} \u00b7 ${dayText(today)}`
-        :period==='month'?`${month===currentMonth?RANGE_LABEL.month:'\u6708\u5ea6\u6d88\u8d39'} \u00b7 ${monthText(month)}`
-        :period==='session'?`${RANGE_LABEL.session} \u00b7 \u5f53\u524d\u4f1a\u8bdd`
-        :`${RANGE_LABEL.all} \u00b7 \u5168\u90e8\u65f6\u95f4`;
+      const periodLabel=period==='today'?dayText(today):period==='month'?monthText(month):period==='session'?'本会话费用':'全部费用';
 
       const rangeTabs=[['today','\u4eca\u65e5'],['month','\u6708\u5ea6'],['all','\u5168\u90e8'],...(sessionId?[['session','\u672c\u4f1a\u8bdd']]:[])];
       const ratio=state.progress&&state.progress.total?state.progress.done/state.progress.total:null;
-      const statusText=state.status==='error'?(state.updatedAt?'\u66f4\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7edf\u8ba1':'\u66f4\u65b0\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u8fde\u63a5')
-        :loading?(state.progress?`\u6b63\u5728\u8bfb\u53d6\u4f1a\u8bdd ${state.progress.done} / ${state.progress.total}`:'\u6b63\u5728\u8bfb\u53d6\u672c\u5730\u4f1a\u8bdd')
-        :state.updatedAt?`\u66f4\u65b0\u4e8e ${clock(state.updatedAt)} \u00b7 \u5df2\u8bfb\u53d6 ${count(state.sessions-state.failures.length)}/${count(state.sessions)} \u4e2a\u4f1a\u8bdd`
-        :'\u4ec5\u8bfb\u53d6\u4f60\u6709\u6743\u8bbf\u95ee\u7684\u4f1a\u8bdd';
+       const indexNote=state.stats?`复用 ${count(state.stats.reused)} 个会话，更新 ${count(state.stats.indexed)} 个`:`${count(state.sessions-state.failures.length)}/${count(state.sessions)} 个会话`;
+       const statusText=state.status==='error'?'更新失败，请检查连接'
+         :loading?(state.progress?`正在同步索引 ${state.progress.done} / ${state.progress.total}`:'正在同步用量索引')
+         :state.updatedAt?`${clock(state.updatedAt)} 更新`:'';
 
       const balanceNote=balance
         ?`${balanceState.stale?'\u66f4\u65b0\u5931\u8d25\uff0c\u4e3a\u4e0a\u6b21\u7ed3\u679c \u00b7 ':''}\u5145\u503c ${balanceMoney(balance.topped,balance.currency)} \u00b7 \u8d60\u9001 ${balanceMoney(balance.granted,balance.currency)}`
@@ -773,12 +1246,13 @@ function normalizeBalance(result) {
         :balanceState.body?.reason==='unconfigured'?'\u672a\u767b\u5f55 Harness \u8d26\u6237'
         :'\u4f59\u989d\u67e5\u8be2\u5931\u8d25';
 
-      const exportData=()=>{
+      const exportData=event=>{
         const url=URL.createObjectURL(new Blob([toCSV(summary)],{type:'text/csv;charset=utf-8'}));
-        const anchor=document.createElement('a');
+        const doc=event.currentTarget.ownerDocument;
+        const anchor=doc.createElement('a');
         anchor.href=url;
         anchor.download=`deepseek-usage-${period==='month'?month:period==='today'?today:period}.csv`;
-        document.body.appendChild(anchor);anchor.click();anchor.remove();
+        doc.body.appendChild(anchor);anchor.click();anchor.remove();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       };
 
@@ -788,7 +1262,8 @@ function normalizeBalance(result) {
       const pendingParts=[];
       if(summary.unpriced>0)pendingParts.push(`${count(summary.unpriced)} 次调用缺少单价`);
       if(summary.invalid>0)pendingParts.push(`${count(summary.invalid)} 次尝试缺少完整用量`);
-      if(pendingParts.length>0)alerts.push(['muted',`${pendingParts.join('，')}；金额仅含可计价部分`]);
+      if(summary.web.requests)pendingParts.push('网页工具费用待核对');
+      if(pendingParts.length>0)alerts.push(['muted',pendingParts.join('，')]);
 
       const hasModels=summary.models.length>0||summary.web.requests>0;
       const hasUsage=summary.calls+summary.web.requests>0;
@@ -796,71 +1271,69 @@ function normalizeBalance(result) {
       return h('section',{className:'dsc','aria-label':'\u7528\u91cf\u8ba1\u8d39','aria-busy':loading},
         h('header',{className:'dsc-head'},
           h('div',{className:'dsc-head-main'},
-            h('h1',null,'\u7528\u91cf\u8ba1\u8d39'),
-            h('p',{className:`dsc-status${state.status==='error'?' is-error':''}`,'aria-live':loading?'polite':undefined},statusText)),
+            h('h1',null,'用量账本'),
+             h('p',{className:`dsc-status${state.status==='error'?' is-error':''}`,title:indexNote,'aria-live':loading?'polite':undefined},statusText)),
           h('div',{className:'dsc-actions'},
-            h(IconButton,{label:loading?'\u6b63\u5728\u5237\u65b0':'\u5237\u65b0',disabled:loading,onClick:()=>{void ledger.refresh();void refreshBalance();}},
+            h(IconButton,{label:loading?'\u6b63\u5728\u5237\u65b0':'\u5237\u65b0',disabled:loading,onClick:()=>{void ledger.refresh({forceVerify:true});void refreshBalance();}},
               h(IconRefresh,{className:loading?'is-spinning':''})),
-            h(IconButton,{label:'\u5bfc\u51fa CSV',disabled:unavailable||loading,onClick:exportData},h(IconDownload)))),
+             (sheet==='overview'||sheet==='models')?h(IconButton,{label:'导出当前账期 CSV',disabled:unavailable||loading,onClick:exportData},h(IconDownload)):null)),
 
-        h('div',{className:'dsc-scope'},
+        h('div',{className:'dsc-sheet-tabs',role:'tablist','aria-label':'账本导航'},sheetTabs.map(([key,label],index)=>
+          h('button',{key,id:`${ledgerId}-tab-${key}`,type:'button',role:'tab','aria-selected':sheet===key,
+            'aria-controls':`${ledgerId}-${key}`,tabIndex:sheet===key?0:-1,onClick:()=>setSheet(key),onKeyDown:event=>navigate(event,index)},label))),
+        h('div',{className:'dsc-scope',hidden:sheet!=='overview'&&sheet!=='models'},
           h('div',{className:'dsc-tabs',role:'group','aria-label':'\u7edf\u8ba1\u8303\u56f4'},rangeTabs.map(([id,label])=>
             h('button',{key:id,type:'button',className:'dsc-tab','aria-pressed':period===id,onClick:()=>setPeriod(id)},label))),
           period==='month'?h('label',{className:'dsc-month'},
             h('span',null,'\u6708\u4efd'),
             h('input',{type:'month',value:month,max:currentMonth,'aria-label':'\u9009\u62e9\u7edf\u8ba1\u6708\u4efd',onChange:event=>{if(/^\d{4}-\d{2}$/.test(event.target.value))setMonth(event.target.value);}})):null),
 
-        h('div',{className:'dsc-panel'},
-          loading&&ratio!==null?h('div',{className:'dsc-progress','aria-hidden':'true'},h('i',{style:{width:`${Math.round(ratio*100)}%`}})):null,
+        loading?h('progress',{className:'dsc-progress',max:1,value:ratio??undefined,'aria-label':'读取用量进度'}):null,
+        h('section',panelProps('overview'),h('div',{className:'dsc-panel'},
           h('div',{className:'dsc-hero'},
             h('div',{className:'dsc-hero-main'},
-              h('div',{className:'dsc-eyebrow'},eyebrow),
+              h('div',{className:'dsc-eyebrow'},periodLabel),
               h('div',{className:'dsc-value'},
-                unavailable?null:h('span',{className:'dsc-cur'},'\u00a5'),
-                h('b',null,unavailable?DASH:amount(summary.cost))),
+                unavailable||pricingStatus(summary)==='unknown'?null:h('span',{className:'dsc-cur'},pricingStatus(summary)==='partial'?'已计价 ¥':'¥'),
+                h('b',null,unavailable?DASH:pricingStatus(summary)==='unknown'?'待核对':amount(summary.cost))),
               h('div',{className:'dsc-meta'},
                 h('span',null,h('b',null,unavailable?DASH:count(summary.calls)),' \u6b21\u8c03\u7528'),
                 h('span',null,h('b',null,unavailable?DASH:compact(summary.totalTokens)),' tokens'),
                 h('span',null,'\u7f13\u5b58\u547d\u4e2d ',h('b',null,unavailable?DASH:cacheHit(summary))),
                 summary.web.requests>0?h('span',null,h('b',null,count(summary.web.requests)),' \u6b21\u68c0\u7d22'):null,
-                pending>0?h('span',{className:'is-warn'},h('b',null,count(pending)),' \u6b21\u672a\u8ba1\u5165'):null)),
-            h('aside',{className:'dsc-rail'},
-              h('div',{className:'dsc-balance'},
-                h('span',null,'\u8d26\u6237\u4f59\u989d'),
-                h('strong',null,balance?balanceMoney(balance.total,balance.currency):DASH),
-                h('small',null,balanceNote)),
-              h('div',{className:'dsc-rail-fact'},
-                h('span',null,railFact[0]),
-                h('b',null,unavailable?DASH:money(railFact[1]))))),
-          chart.points.length>0&&hasUsage?h(Trend,{kind:chart.kind,points:chart.points,truncated:chart.truncated}):null),
+                pending>0?h('span',{className:'is-warn'},h('b',null,count(pending)),' \u6b21\u672a\u8ba1\u5165'):null))),
+          !unavailable&&knownCost(summary)!==null&&summary.cost>0?h(Composition,{summary}):null,
+          chart.points.length>0&&hasUsage&&knownCost(summary)!==null?h(Trend,{kind:chart.kind,points:chart.points,truncated:chart.truncated}):
+            h('p',{className:'dsc-trend-empty'},unavailable?'读取用量后显示趋势':hasUsage?'等待可计价记录以绘制趋势':'当前账期暂无用量记录'))),
 
-        alerts.length>0?h('div',{className:'dsc-alerts'},alerts.map(([tone,text])=>
+        alerts.length>0?h('div',{className:'dsc-alerts',hidden:sheet!=='overview'&&sheet!=='models'},alerts.map(([tone,text])=>
           h('p',{key:text,className:`dsc-alert is-${tone}`},text))):null,
 
-        hasModels?h('div',null,
+        h('section',panelProps('models'),hasModels?h('div',null,
           h('div',{className:'dsc-section'},
             h('div',null,
               h('h2',null,'\u6a21\u578b\u660e\u7ec6'),
               h('p',null,`${count(summary.calls)} \u6b21\u8c03\u7528 \u00b7 ${compact(summary.totalTokens)} tokens${summary.web.requests>0?` \u00b7 ${count(summary.web.requests)} \u6b21\u68c0\u7d22`:''}`)),
-            h('strong',null,unavailable?DASH:money(summary.cost))),
+            h('strong',null,unavailable?DASH:costLabel(summary))),
           h('div',{className:'dsc-models'},
             summary.models.map(model=>h(ModelRow,{key:`${model.provider}/${model.model}`,model,total:summary.cost})),
-            summary.web.requests>0?h(WebRow,{key:'web',web:summary.web,total:summary.cost}):null))
+            summary.web.requests>0?h(WebRow,{key:'web',web:summary.web}):null))
           :h('div',{className:'dsc-empty'},h(IconEmpty),
             h('p',null,state.status==='error'?'\u6682\u65f6\u65e0\u6cd5\u8bfb\u53d6\u7528\u91cf':unavailable?'\u6b63\u5728\u8bfb\u53d6\u672c\u5730\u4f1a\u8bdd':'\u8fd9\u4e2a\u65f6\u6bb5\u8fd8\u6ca1\u6709\u7528\u91cf'),
-            h('small',null,state.status==='error'?'\u8bf7\u68c0\u67e5\u8fde\u63a5\u540e\u5237\u65b0\u91cd\u8bd5\u3002':unavailable?'\u8bfb\u53d6\u5b8c\u6210\u540e\u4f1a\u81ea\u52a8\u663e\u793a\u7edf\u8ba1\u3002':'\u5b8c\u6210\u4e00\u6b21\u6a21\u578b\u8c03\u7528\u540e\u5237\u65b0\u5373\u53ef\u67e5\u770b\u3002')),
-
-        rateForm?h('section',{className:'dsc-pricing'},
+             h('small',null,state.status==='error'?'检查连接后可点击右上角刷新。':unavailable?'读取完成后会自动显示统计。':'完成一次模型调用后，刷新即可查看。'))),
+        rateForm?h('section',{...panelProps('rates'),className:'dsc-pricing'},
           h('div',{className:'dsc-section'},
             h('div',null,
-              h('h2',null,'模型单价'),
-              h('p',null,'第三方模型按自定义单价计价；DeepSeek 使用内置峰谷价。')),
+              h('h2',null,'模型单价')),
             h('span',{className:'dsc-rate-unit'},'元 / 百万 tokens')),
           h(RateEditor,{rates:state.rates??{},rateForm,suggestions:rateSuggestions})):null,
 
-        rateForm?h(BalancePanel,{rateForm}):null,
+        h('section',panelProps('wallet'),
+          h('div',{className:'dsc-account'},h('div',null,h('h2',null,'Harness 账户余额'),h('p',null,balanceNote)),
+            h('strong',null,balance?balanceMoney(balance.total,balance.currency):DASH)),
+          rateForm?h(BalancePanel,{rateForm}):null),
 
-        h('footer',{className:'dsc-foot'},
+        h('footer',{className:'dsc-foot',hidden:sheet!=='rates'},
           h('div',{className:'dsc-foot-line'},
             h('span',null,`\u91d1\u989d\u4e3a\u4f30\u7b97 \u00b7 \u4ef7\u683c\u5feb\u7167 ${PRICE_VERSION}`),
             h('a',{href:PRICE_SOURCE,target:'_blank',rel:'noreferrer'},'\u5b98\u65b9\u4ef7\u683c\u8868 \u2197')),
@@ -868,7 +1341,7 @@ function normalizeBalance(result) {
             h('summary',null,'\u8ba1\u4ef7\u89c4\u5219'),
             h('div',{className:'dsc-prose'},
               h('p',null,'\u6bcf\u6b21\u8c03\u7528\u6309\u5b9e\u9645 token \u7528\u91cf \u00d7 \u5b98\u65b9\u5355\u4ef7\u8ba1\u4ef7\u3002\u5317\u4eac\u65f6\u95f4\u5468\u4e00\u81f3\u5468\u4e94 09:00\u201312:00\u300114:00\u201318:00 \u4e3a\u9ad8\u5cf0\uff0c\u5176\u4f59\u65f6\u6bb5\u3001\u5468\u672b\u4e0e\u6cd5\u5b9a\u8282\u5047\u65e5\u6309\u9ad8\u5cf0\u4ef7\u7684\u4e00\u534a\u8ba1\u4ef7\u3002\u5206\u53c9\u7ee7\u627f\u7684\u5386\u53f2\u4e0d\u91cd\u590d\u8ba1\u8d39\uff0c\u91cd\u8bd5\u5355\u72ec\u8ba1\u6b21\u3002'),
-              h('p',null,'\u4ec5\u7edf\u8ba1\u4f1a\u8bdd\u65e5\u5fd7\u4e2d\u7684\u6a21\u578b token \u7528\u91cf\uff0c\u4ee5\u53ca\u6210\u529f\u7ed3\u7b97\u7684\u7f51\u9875\u641c\u7d22\u4e0e\u6293\u53d6\uff085 \u5143 / 1000 \u6b21\uff0c\u6bcf\u6b21 \u00a50.005\uff09\u3002\u91d1\u989d\u4e3a\u4f30\u7b97\uff0c\u4ee5\u5b98\u65b9\u8d26\u5355\u4e3a\u51c6\u3002')),
+              h('p',null,'Messages 搜索按模型 token 计费，日志只记录辅助请求，缺少实际用量。直接 Search / Fetch API 及其他网页提供方的费用请核对账单。')),
 )));
     }
     //#endregion
@@ -890,6 +1363,7 @@ function normalizeBalance(result) {
       const pending=summary.unpriced+summary.invalid;
       const notes=[];
       if(state.status==='error')notes.push(ready?'\u66f4\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7ed3\u679c':'\u66f4\u65b0\u5931\u8d25\uff0c\u8bf7\u68c0\u67e5\u8fde\u63a5');
+      if(summary.web.requests)notes.push('网页工具费用待核对，未计入合计');
       if(pending>0){
         const parts=[];
         if(summary.unpriced>0)parts.push(`${count(summary.unpriced)} 次调用缺少单价`);
@@ -907,9 +1381,9 @@ function normalizeBalance(result) {
       return h('div',{className:'dsc-pop-body'},
         h('div',{className:'dsc-pop-head'},
           h('span',{className:'dsc-pop-title'},h(IconCost,{size:14}),'\u672c\u4f1a\u8bdd\u6d88\u8d39'),
-          h('b',{className:'dsc-pop-cost'},ready?money(summary.cost):DASH)),
+          h('b',{className:'dsc-pop-cost'},ready?costLabel(summary):DASH)),
         h('div',{className:'dsc-pop-sub'},
-          h('span',null,`\u4eca\u65e5 ${ready?money(today.cost):DASH}`),
+          h('span',null,`\u4eca\u65e5 ${ready?costLabel(today):DASH}`),
           h('i',null,'\u00b7'),
           h('span',{title:balanceState.stale?'\u4f59\u989d\u5237\u65b0\u5931\u8d25\uff0c\u663e\u793a\u4e0a\u6b21\u7ed3\u679c':undefined},`\u4f59\u989d ${balanceText}`)),
         h('div',{className:'dsc-pop-rule','aria-hidden':'true'}),
@@ -917,11 +1391,11 @@ function normalizeBalance(result) {
           h('div',{className:'dsc-pop-row',key},
             h('span',null,label),
             h('b',null,ready?`${count(summary[key])} tok`:DASH),
-            h('small',null,ready?money(summary.costs[key]):DASH)))),
+            h('small',null,ready?costLabel(summary,summary.costs[key]):DASH)))),
         summary.web.requests>0?h('div',{className:'dsc-pop-row'},
           h('span',null,'\u7f51\u9875\u68c0\u7d22'),
           h('b',null,`${count(summary.web.requests)} \u6b21`),
-          h('small',null,money(summary.web.cost))):null,
+          h('small',null,'费用待核对')):null,
         notes.length>0?h('p',{className:'dsc-pop-note'},notes.join('\uff1b')):null,
         h('div',{className:'dsc-pop-rule','aria-hidden':'true'}),
         h('div',{className:'dsc-pop-foot'},
@@ -931,11 +1405,11 @@ function normalizeBalance(result) {
             `\u7f13\u5b58\u547d\u4e2d ${cacheHit(summary)}`,
             h('i',null,'\u00b7'),
             clock(state.updatedAt)):(loading?'\u6b63\u5728\u8bfb\u53d6\u7528\u91cf\u2026':'\u5c1a\u672a\u8bfb\u53d6\u7528\u91cf')),
-          h('button',{type:'button',className:'dsc-pop-refresh',title:'\u5237\u65b0','aria-label':'\u5237\u65b0\u7528\u91cf',disabled:loading,onClick:()=>{void ledger.refresh();void refreshBalance();}},
+          h('button',{type:'button',className:'dsc-pop-refresh',title:'\u5237\u65b0','aria-label':'\u5237\u65b0\u7528\u91cf',disabled:loading,onClick:()=>{void ledger.refresh({forceVerify:true});void refreshBalance();}},
             h(IconRefresh,{className:loading?'is-spinning':''}))));
     }
 
-    function CostDock({ledger,sessionId,useProjection,readAccountBalance}) {
+    function CostDock({ledger,sessionId,useProjection,readAccountBalance,useDocumentPortal,useDocumentViewport}) {
       const state=React.useSyncExternalStore(ledger.subscribe,ledger.getSnapshot,ledger.getSnapshot);
       const [open,setOpen]=React.useState(false);
       const [popId]=React.useState(()=>`session-cost-popover-${++popoverSeq}`);
@@ -949,26 +1423,32 @@ function normalizeBalance(result) {
       const today=ledger.summary({day:dateKey(Date.now())});
       const session=ledger.summary({sessionId});
       const ready=state.updatedAt;
-      const title=ready?`\u672c\u4f1a\u8bdd ${money(session.cost)}\uff1b\u4eca\u65e5 ${money(today.cost)}`:'\u7528\u91cf\u8ba1\u8d39';
+      const title=ready?`\u672c\u4f1a\u8bdd ${costLabel(session)}\uff1b\u4eca\u65e5 ${costLabel(today)}`:'\u7528\u91cf\u8ba1\u8d39';
 
       return h(React.Fragment,null,
         h('span',{className:'dsc-anchor'},
           h('button',{ref:trigger,type:'button',className:'dsc-pill','aria-haspopup':'dialog','aria-expanded':open,'aria-controls':popId,title,onClick:()=>setOpen(value=>!value)},
             h(IconCost,{size:13}),
-            h('b',null,ready?money(session.cost):'\u7528\u91cf'),
+            h('b',null,ready?costLabel(session):'\u7528\u91cf'),
             ready?h('i',null,'\u00b7'):null,
-            ready?h('span',{className:'dsc-pill-sub'},`\u4eca\u65e5 ${money(today.cost)}`):null)),
-        open?h(Popover,{id:popId,anchorRef:trigger,label:'\u672c\u4f1a\u8bdd\u6d88\u8d39',onClose:close},
+            ready?h('span',{className:'dsc-pill-sub'},`\u4eca\u65e5 ${costLabel(today)}`):null)),
+        open?h(Popover,{id:popId,anchorRef:trigger,useDocumentPortal,useDocumentViewport,label:'\u672c\u4f1a\u8bdd\u6d88\u8d39',onClose:close},
           h(CostBubble,{ledger,sessionId,readAccountBalance})):null);
     }
     //#endregion
 
     return {inject:['slots','locale','remote','remote.session','configForms'],apply(ctx){
-      const ledger=createLedger(ctx.remote.session);
+      const transport=window.__DSH_TRANSPORT__;
+      const fetchIndex=typeof transport?.fetch==='function'?transport.fetch.bind(transport):globalThis.fetch?.bind(globalThis);
+      const ledger=createLedger(ctx.remote.session,fetchIndex);
       const readAccountBalance=async()=>{
         const account=ctx.get('remote.account');
         if(!account?.getBalance)return {ok:false,reason:'unconfigured'};
-        return normalizeBalance(await account.getBalance({version:hostVersion(globalThis.__DSH_BOOT__),locale:ctx.locale.getSnapshot().active,timezoneOffsetSeconds:-new Date().getTimezoneOffset()*60}));
+        const locale=ctx.locale.getSnapshot().active;
+        const client=ctx.get('accountUi')?.clientMetadata?.(locale) ?? {
+          version:hostVersion(globalThis.__DSH_BOOT__), locale, timezoneOffsetSeconds:-new Date().getTimezoneOffset()*60,
+        };
+        return normalizeBalance(await account.getBalance(client));
       };
       const rateForm=ctx.configForms.get('session-cost');
       let lastRates;
@@ -976,7 +1456,8 @@ function normalizeBalance(result) {
         const raw=rateForm.getSnapshot().value?.rates??'{}';
         if(raw===lastRates)return;
         lastRates=raw;
-        try{ledger.setRates(parseRates(raw));}catch{ledger.setRates({});}
+        // A profile may have saved an older rates string; defaults still apply.
+        ledger.setRates(effectiveRates(raw));
       };
       ctx.effect(()=>rateForm.subscribe(updateRates));updateRates();
       ctx.effect(()=>()=>ledger.dispose());

@@ -2,6 +2,8 @@
 
 内嵌在 DeepSeek Harness 里的每日待办：侧边栏点开是一整页清单，输入框下方有一条今日进度快捷条，到点没做完会弹出提醒。没有独立悬浮窗，配色全部走 DSH 主题令牌，深色模式与宿主一致。
 
+已对照 DSH `0.2.3-alpha.3` 的 `main`、`sidebar.panellist`、`conversation.composer.dock`、`shell.overlay` 和 `layout.selectPanel` 核对。页面样式只定位插件组件，兼容新版列表的条目容器。模型与客户端通过离线测试。
+
 ## 在哪里
 
 | 入口 | 说明 |

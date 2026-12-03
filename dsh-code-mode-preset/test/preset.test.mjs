@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {runInNewContext} from 'node:vm';
 import {parseDocument} from 'yaml';
 
 const source = await readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8');
@@ -88,6 +90,8 @@ test('the standard catalog survives the preset', () => {
     'tool-todo',
     'tool-web',
     'present',
+    'tool-cordis',
+    'tool-document',
     'tool-office',
   ]) {
     assert.ok(byId.has(id), `missing tool row ${id}`);
@@ -102,7 +106,50 @@ test('the delegation tools follow the built-in interrupt default (rc.2 onward)',
   const control = byId.get('delegation')?.config?.find((row) => row.id === 'tool-subagent-control');
   assert.ok(control, 'tool-subagent-control must stay mounted');
   assert.equal(control.config?.interrupt, false, 'built-in presets disable interrupt_agent');
-  assert.ok(byId.has('tool-office'), 'the standard catalog includes the native Office tool');
+});
+
+test('only the document tools shipped by the host Web bundle are enabled', () => {
+  const installAnchor = '/host/package.json';
+  for (const id of ['tool-office', 'tool-document']) {
+    const dependencies = { [`@deepseek-ai/dsh-${id}`]: 'test' };
+    const ctx = {get: () => ({installAnchor})};
+    const process = {getBuiltinModule: () => ({createRequire(anchor) {
+      assert.equal(anchor, installAnchor);
+      return name => {
+        assert.equal(name, '@deepseek-ai/dsh-web-app/package.json');
+        return {dependencies};
+      };
+    }})};
+    const active = ['tool-office', 'tool-document'].filter(key =>
+      !runInNewContext(byId.get(key).disabled, {process, ctx}));
+    assert.deepEqual(active, [id]);
+    assert.equal(byId.get(id).name, `@deepseek-ai/dsh-${id}`);
+  }
+});
+
+test('the mounted skill provider resolves bundled skills alongside its default roots', () => {
+  const config = byId.get('skill-filesystem').config;
+  assert.notEqual(config?.includeDefaultRoots, false);
+  assert.equal(config?.customSkillDirs?.length, 1);
+  const baseUrl = 'file:///external/plugin/cordis.yml';
+  const installAnchor = '/runtime/package.json';
+  const anchors = [];
+  const modules = {
+    'node:path': path.posix,
+    'node:module': {createRequire(anchor) {
+      anchors.push(anchor);
+      return {resolve(specifier) {
+        assert.equal(specifier, '@deepseek-ai/dsh-agent-preset/package.json');
+        return '/runtime/preset/package.json';
+      }};
+    }},
+  };
+  for (const profile of [{installAnchor}, undefined]) {
+    const ctx = {get: (service) => service === 'profileContext' ? profile : undefined};
+    const scope = {ctx, baseUrl, process: {getBuiltinModule: (name) => modules[name]}};
+    assert.equal(runInNewContext(config.customSkillDirs[0], scope), '/runtime/preset/skills');
+  }
+  assert.deepEqual(anchors, [installAnchor, baseUrl]);
 });
 
 test('the shell tools switch by platform', () => {
@@ -140,6 +187,8 @@ test('the persona keeps the contract that matters', () => {
   assert.match(persona, /\{\{model\}\}/);
   assert.match(persona, /git status --short/);
   assert.match(persona, /force-push/);
+  assert.match(persona, /enter_worktree/);
+  assert.match(persona, /exit_worktree/);
   assert.match(persona, /create_worktree/);
   assert.match(persona, /terminal_close/);
   assert.match(persona, /Edit applied|edit applied|not done because/);

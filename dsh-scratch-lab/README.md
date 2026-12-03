@@ -60,7 +60,8 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-scratch-lab"
 - 所有 Demo 共用一个目录，不按 demo 建独立子目录；需要文件隔离时请自行在会话里建子目录。
 - 工作区被删除后，本运行期间页面会显示「未就绪」；下次重启插件会重新创建并注册。
 - 全新安装时插件会成为第一个工作区，DSH 首次默认工作区初始化会跳过；已有用户无影响。
-- 当前按 DSH 0.2.2-rc.3 开发和验证；兼容下限为 0.2.2-rc.2。
+- 兼容下限为 DSH 0.2.2-rc.2。已对照 0.2.3-alpha.3 发布包核对工作区注册、会话创建/重命名/打开，以及主面板和侧栏插槽。设置表单尚未就绪时，页面向 React 19 提供稳定的缺省快照。
+- 路径标签的等宽字体读取 0.2.3-alpha.3 的代码字体变量 `--ds-font-family-code`，并保留旧宿主的 `--dsh-font-family-code` 与系统等宽字体作为回退；其余颜色只引用宿主主题令牌。
 
 ## 开发
 
@@ -70,6 +71,6 @@ npm.cmd run check --workspace dsh-scratch-lab
 
 `client.js` 是构建产物，修改 `src/` 后运行 `npm.cmd run build --workspace dsh-scratch-lab`。测试覆盖 Host 路径与工作区准备、名称/工作区匹配/会话列表纯函数，以及客户端注册和新建流程。
 
-当前版本 0.0.1，授权见同目录 [LICENSE](./LICENSE)。
+当前版本 0.0.3，授权见同目录 [LICENSE](./LICENSE)。
 
 卸载：`dsh plugin --profile desktop remove @local/scratch-lab`。卸载不会删除 `~/.dsh/lab`、工作区注册或会话记录。

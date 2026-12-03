@@ -1,6 +1,6 @@
 {
   "name": "@local/scratch-lab",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "private": true,
   "type": "module",
   "description": "Scratch lab for DeepSeek Harness: a ready-made temporary workspace and a sidebar page that creates named demo sessions in it.",

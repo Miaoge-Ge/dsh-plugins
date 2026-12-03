@@ -136,6 +136,19 @@ test('apply registers the sidebar icon and the keyed main page', () => {
   assert.equal(sidebar.label(), 'title');
 });
 
+test('a missing settings form supplies a stable snapshot to React', () => {
+  const client = loadClient({ ...React, useSyncExternalStore(_subscribe, read) {
+    const first = read();
+    assert.equal(first, read(), 'React expects an unchanged snapshot until the store changes');
+    return first;
+  } });
+  const harness = createContext();
+  harness.ctx.configForms.get = () => undefined;
+  client.apply(harness.ctx);
+  const { useConfig } = harness.registered.find(row => row.name === 'main').inject();
+  assert.equal(useConfig().root, '');
+});
+
 test('createDemo creates, names, opens, and refreshes the Session', async () => {
   const client = loadClient();
   const harness = createContext();
@@ -263,4 +276,15 @@ test('the page reports a missing or loading Workspace', () => {
   })).join(' ');
   assert.match(render('idle'), /工作区未就绪/u);
   assert.match(render('loading'), /正在准备试验区/u);
+});
+
+// 0.2.3-alpha.3 publishes the user's code-font list as --ds-font-family-code
+// over --dsh-font-family-code. The path chip must follow that list, and the
+// older body variable stays ahead of the system monospace stack.
+test('the path chip asks for the host code-font tokens before the system fallback', () => {
+  const declaration = /font:11\.5px\/1\.4 ([^;]+);/u.exec(source);
+  assert.ok(declaration, 'the path chip font declaration must stay in the bundle');
+  assert.match(declaration[1], /^var\(--ds-font-family-code,var\(--dsh-font-family-code,ui-monospace,/u);
+  assert.match(declaration[1], /Consolas,monospace\)\)$/u);
+  assert.doesNotMatch(declaration[1], /font-family-mono/u);
 });

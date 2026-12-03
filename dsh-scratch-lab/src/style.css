@@ -82,7 +82,10 @@
   border-radius:4px;
   background:var(--dsw-alias-bg-layer-1);
   color:var(--sc-soft);
-  font:11.5px/1.4 var(--dsh-font-family-mono,ui-monospace,SFMono-Regular,Consolas,monospace);
+  /* DSH 0.2.3-alpha.3 publishes the user's code-font list as
+     --ds-font-family-code over --dsh-font-family-code. The latter is also the
+     body variable older hosts set, so both stay ahead of the system fallback. */
+  font:11.5px/1.4 var(--ds-font-family-code,var(--dsh-font-family-code,ui-monospace,SFMono-Regular,Consolas,monospace));
 }
 @media (max-width:720px){
   .sc-head{align-items:flex-start;flex-direction:column;gap:8px}

@@ -5,7 +5,7 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const NS = 'theme.atelier';
-    const themes = [{"id":"obsidian","name":{"zh":"石墨蓝","en":"Graphite Blue"},"design":"minimal","radii":[2,4,6,8,10,14],"light":{"bg":"#f6f8fa","sidebar":"#eef1f4","surface":"#ffffff","raised":"#ffffff","text":"#1f2328","muted":"#59636e","accent":"#0860c4","onAccent":"#ffffff","line":"#d0d7de","soft":"#eaeef2","code":"#f6f8fa"},"dark":{"bg":"#0d1117","sidebar":"#010409","surface":"#161b22","raised":"#1c2129","text":"#e6edf3","muted":"#a5adb7","accent":"#58a6ff","onAccent":"#0d1117","line":"#30363d","soft":"#262c36","code":"#161b22"}},{"id":"paper","name":{"zh":"暖纸","en":"Warm Paper"},"design":"editorial","radii":[3,6,10,14,18,22],"light":{"bg":"#faf9f5","sidebar":"#f2f0e9","surface":"#fdfcf8","raised":"#ffffff","text":"#1f1e1b","muted":"#66635b","accent":"#a94c2c","onAccent":"#fffaf5","line":"#dfdbcf","soft":"#efede5","code":"#f5f3ec"},"dark":{"bg":"#1f1e1d","sidebar":"#191817","surface":"#262523","raised":"#2e2d2a","text":"#f0eee6","muted":"#b8b4a8","accent":"#e09b7c","onAccent":"#2a1a12","line":"#3c3a35","soft":"#35332f","code":"#1a1918"}},{"id":"aurora","name":{"zh":"霜蓝","en":"Frost Blue"},"design":"glass","radii":[4,8,12,16,20,24],"light":{"bg":"#eceff4","sidebar":"#e5e9f0","surface":"#f8fafc","raised":"#ffffff","text":"#2e3440","muted":"#4c566a","accent":"#43658a","onAccent":"#ffffff","line":"#ccd4e0","soft":"#e5e9f0","code":"#f4f6f9"},"dark":{"bg":"#2e3440","sidebar":"#292e39","surface":"#3b4252","raised":"#434c5e","text":"#eceff4","muted":"#c8cfdb","accent":"#a3d4e0","onAccent":"#2e3440","line":"#3f4859","soft":"#4c566a","code":"#2b303b"}},{"id":"celadon","name":{"zh":"海盐青","en":"Sea Glass"},"design":"organic","radii":[2,4,6,8,10,14],"light":{"bg":"#fdf6e3","sidebar":"#f5efdc","surface":"#fffcf2","raised":"#fffffa","text":"#3f5154","muted":"#55696d","accent":"#1c6e8c","onAccent":"#f7fcfd","line":"#ddd4ba","soft":"#eee8d5","code":"#f7f1df"},"dark":{"bg":"#002b36","sidebar":"#00212b","surface":"#073642","raised":"#0a3a46","text":"#d9e3e3","muted":"#9fb0b0","accent":"#5fc2ba","onAccent":"#04242a","line":"#1a5665","soft":"#0f4653","code":"#032b35"}},{"id":"bauhaus","name":{"zh":"中性灰","en":"Neutral Gray"},"design":"geometric","radii":[0,2,3,4,6,8],"light":{"bg":"#f3f3f3","sidebar":"#ececec","surface":"#ffffff","raised":"#ffffff","text":"#3b3b3b","muted":"#686868","accent":"#0066b8","onAccent":"#ffffff","line":"#d8d8d8","soft":"#ebebeb","code":"#f6f6f6"},"dark":{"bg":"#1f1f1f","sidebar":"#181818","surface":"#252526","raised":"#2d2d30","text":"#d4d4d4","muted":"#a0a0a0","accent":"#4daafc","onAccent":"#10202e","line":"#3e3e42","soft":"#333337","code":"#1e1e1e"}},{"id":"terminal","name":{"zh":"炭灰蓝","en":"Charcoal Blue"},"design":"terminal","radii":[2,4,6,8,10,12],"light":{"bg":"#fafafa","sidebar":"#eaeaeb","surface":"#ffffff","raised":"#ffffff","text":"#383a42","muted":"#636670","accent":"#2f61c9","onAccent":"#ffffff","line":"#dbdbdc","soft":"#f0f0f1","code":"#f4f4f5"},"dark":{"bg":"#282c34","sidebar":"#21252b","surface":"#2f343d","raised":"#383e4a","text":"#abb2bf","muted":"#a6aebb","accent":"#61afef","onAccent":"#1e2227","line":"#4a5160","soft":"#353b45","code":"#21252b"}},{"id":"moss","name":{"zh":"苔绿","en":"Moss Green"},"design":"botanical","radii":[8,12,18,24,30,36],"light":{"bg":"#f5f8f3","sidebar":"#eaf0e7","surface":"#fcfdfb","raised":"#ffffff","text":"#24352b","muted":"#526658","accent":"#23633e","onAccent":"#ffffff","line":"#cbd8c9","soft":"#e7efe5","code":"#f0f5ee"},"dark":{"bg":"#17221b","sidebar":"#111b15","surface":"#202d24","raised":"#29392e","text":"#e3eee3","muted":"#afc4b1","accent":"#8ed0a0","onAccent":"#102219","line":"#3c5040","soft":"#304336","code":"#1b2920"}},{"id":"lavender","name":{"zh":"暮紫","en":"Twilight Violet"},"design":"studio","radii":[0,0,2,3,4,6],"light":{"bg":"#f8f6fb","sidebar":"#f0ecf6","surface":"#fdfcff","raised":"#ffffff","text":"#30293b","muted":"#665b73","accent":"#70489b","onAccent":"#ffffff","line":"#d9d1e2","soft":"#eee9f5","code":"#f5f1f9"},"dark":{"bg":"#211b2a","sidebar":"#191420","surface":"#2a2334","raised":"#332b40","text":"#eee8f5","muted":"#c3b6cf","accent":"#c9a9ec","onAccent":"#241332","line":"#4b3f59","soft":"#403449","code":"#261e30"}},{"id":"rose","name":{"zh":"玫瑰灰","en":"Rose Gray"},"design":"soft","radii":[14,20,26,32,40,40],"light":{"bg":"#fbf6f6","sidebar":"#f4ecec","surface":"#fffdfd","raised":"#ffffff","text":"#3b292d","muted":"#725d61","accent":"#a13e5b","onAccent":"#ffffff","line":"#e3d1d4","soft":"#f5e9eb","code":"#f9f0f1"},"dark":{"bg":"#281c20","sidebar":"#201519","surface":"#322329","raised":"#3d2a31","text":"#f4e7e9","muted":"#d0b7bc","accent":"#f0a8b9","onAccent":"#310f19","line":"#594047","soft":"#4b343b","code":"#2c1d22"}},{"id":"amber","name":{"zh":"琥珀棕","en":"Amber Brown"},"design":"classic","radii":[0,1,2,3,4,6],"light":{"bg":"#fbf8ef","sidebar":"#f4eddd","surface":"#fffdf7","raised":"#ffffff","text":"#3c3021","muted":"#71614d","accent":"#8c500c","onAccent":"#ffffff","line":"#dfd1b9","soft":"#f2eadb","code":"#f8f1e5"},"dark":{"bg":"#292116","sidebar":"#20190f","surface":"#34291b","raised":"#403221","text":"#f4ebdc","muted":"#cfbda3","accent":"#e9bc76","onAccent":"#291a08","line":"#59472d","soft":"#4b3b27","code":"#2e2417"}}];
+    const themes = [{"id":"obsidian","name":{"zh":"石墨蓝","en":"Graphite Blue"},"design":"minimal","radii":[2,4,7,9,12,14],"light":{"bg":"#f2f4f5","sidebar":"#dde4e9","surface":"#fafbfc","raised":"#ffffff","text":"#192833","muted":"#485966","accent":"#234f79","onAccent":"#ffffff","line":"#bdcbd5","soft":"#dbe7f1","code":"#e7ecee"},"dark":{"bg":"#192128","sidebar":"#131b21","surface":"#202c35","raised":"#2c3b46","text":"#e9edf0","muted":"#b7c4cd","accent":"#95c9f6","onAccent":"#152637","line":"#41515c","soft":"#304252","code":"#151e26"}},{"id":"paper","name":{"zh":"暖纸","en":"Warm Paper"},"design":"editorial","radii":[1,3,5,8,11,15],"light":{"bg":"#f8f2e4","sidebar":"#e9dfc9","surface":"#fff9eb","raised":"#fffcf4","text":"#342f2e","muted":"#605645","accent":"#414784","onAccent":"#fff9eb","line":"#d1c5ac","soft":"#e7e3eb","code":"#eee7d6"},"dark":{"bg":"#272521","sidebar":"#201f1b","surface":"#302d27","raised":"#3a3830","text":"#f4e8d1","muted":"#c3b8a3","accent":"#bac4fb","onAccent":"#25243d","line":"#524c40","soft":"#353546","code":"#211f1d"}},{"id":"aurora","name":{"zh":"霜蓝","en":"Frost Blue"},"design":"glass","radii":[4,7,12,17,22,27],"light":{"bg":"#eff7fb","sidebar":"#dceaf6","surface":"#f8fcff","raised":"#fdffff","text":"#20364b","muted":"#405b70","accent":"#165d83","onAccent":"#ffffff","line":"#bbd1de","soft":"#d9ebed","code":"#e8eaf5"},"dark":{"bg":"#202c40","sidebar":"#1b273a","surface":"#28384d","raised":"#35495d","text":"#edf5f9","muted":"#c4d3e1","accent":"#a5e1df","onAccent":"#182d38","line":"#455d70","soft":"#344b59","code":"#232b42"}},{"id":"celadon","name":{"zh":"海盐青","en":"Sea Glass"},"design":"organic","radii":[4,8,11,16,21,25],"light":{"bg":"#edf5ed","sidebar":"#d7e7dc","surface":"#f5faf3","raised":"#fcfcf5","text":"#19372f","muted":"#435f53","accent":"#176054","onAccent":"#f8fff6","line":"#b8cdbf","soft":"#d7ebe0","code":"#e5e6d5"},"dark":{"bg":"#182c2a","sidebar":"#122421","surface":"#213632","raised":"#2a4039","text":"#e6f2e6","muted":"#b9d0c2","accent":"#a0dbb7","onAccent":"#142e22","line":"#40594d","soft":"#30483c","code":"#202e29"}},{"id":"bauhaus","name":{"zh":"中性灰","en":"Neutral Gray"},"design":"geometric","radii":[0,1,2,4,5,7],"light":{"bg":"#f3f2ee","sidebar":"#e2e1dd","surface":"#faf9f5","raised":"#ffffff","text":"#212322","muted":"#545654","accent":"#383a3a","onAccent":"#fdfcf9","line":"#c3c3bd","soft":"#dedfdb","code":"#e8e8e3"},"dark":{"bg":"#222321","sidebar":"#181a19","surface":"#2b2d2a","raised":"#363936","text":"#eeeee8","muted":"#bfc1b9","accent":"#e3e6dc","onAccent":"#252722","line":"#52554f","soft":"#3a3d39","code":"#1d1f1d"}},{"id":"terminal","name":{"zh":"炭灰蓝","en":"Charcoal Blue"},"design":"terminal","radii":[1,2,4,6,8,10],"light":{"bg":"#edf0f0","sidebar":"#dce1e0","surface":"#f7f9f8","raised":"#fcfdfc","text":"#252d33","muted":"#48555d","accent":"#354788","onAccent":"#ffffff","line":"#b7c1c1","soft":"#dce2ef","code":"#dbe4e3"},"dark":{"bg":"#1b2225","sidebar":"#141c1f","surface":"#252e32","raised":"#313b40","text":"#e4eeeb","muted":"#b1c4bf","accent":"#b0bbff","onAccent":"#1c243d","line":"#465155","soft":"#353d50","code":"#111a1d"}},{"id":"moss","name":{"zh":"苔绿","en":"Moss Green"},"design":"botanical","radii":[5,8,13,18,23,27],"light":{"bg":"#f3f3e4","sidebar":"#e2e4c9","surface":"#faf9eb","raised":"#fefcf2","text":"#283329","muted":"#505d43","accent":"#3d5926","onAccent":"#fcffed","line":"#c3c9ab","soft":"#dde7ce","code":"#e7e5d4"},"dark":{"bg":"#22281f","sidebar":"#191f18","surface":"#2b3326","raised":"#37412f","text":"#f0efda","muted":"#c4cbb2","accent":"#c2da92","onAccent":"#242e18","line":"#4a5541","soft":"#394632","code":"#20251f"}},{"id":"lavender","name":{"zh":"暮紫","en":"Twilight Violet"},"design":"studio","radii":[3,5,8,10,14,17],"light":{"bg":"#f3eef5","sidebar":"#e5ddea","surface":"#fbf6fb","raised":"#fffbfe","text":"#392b42","muted":"#614e65","accent":"#673c83","onAccent":"#fff9fc","line":"#cfc1d3","soft":"#e7ddeb","code":"#e3e1eb"},"dark":{"bg":"#2b2433","sidebar":"#211e2c","surface":"#362d40","raised":"#45394e","text":"#f4eaf4","muted":"#d3bfd8","accent":"#e1b5ed","onAccent":"#36203a","line":"#594a60","soft":"#4b3851","code":"#222333"}},{"id":"rose","name":{"zh":"玫瑰灰","en":"Rose Gray"},"design":"soft","radii":[6,10,15,20,26,32],"light":{"bg":"#f5efed","sidebar":"#e9ddda","surface":"#fcf6f3","raised":"#fffaf8","text":"#3d2c30","muted":"#655155","accent":"#883651","onAccent":"#fffaf5","line":"#d5c3c0","soft":"#efdee0","code":"#e5e6e0"},"dark":{"bg":"#292326","sidebar":"#211c1e","surface":"#352b30","raised":"#41353b","text":"#f5e8e4","muted":"#d3bebf","accent":"#efb2bc","onAccent":"#351e28","line":"#56464a","soft":"#47343e","code":"#242827"}},{"id":"amber","name":{"zh":"琥珀棕","en":"Amber Brown"},"design":"classic","radii":[2,3,5,7,10,12],"light":{"bg":"#f9efd9","sidebar":"#eadabc","surface":"#fdf5e3","raised":"#fffaee","text":"#3e3020","muted":"#635039","accent":"#79430f","onAccent":"#fff8df","line":"#cfba98","soft":"#efddbc","code":"#e8e0cc"},"dark":{"bg":"#2b221b","sidebar":"#221b15","surface":"#372c22","raised":"#44372a","text":"#f7ead5","muted":"#d7c1a4","accent":"#f0c17e","onAccent":"#302213","line":"#594838","soft":"#483a2c","code":"#25211b"}}];
     // Public, pure compiler. Theme files contain data only; no CSS selectors or scripts.
 const paletteKeys = ['bg', 'sidebar', 'surface', 'raised', 'text', 'muted', 'accent', 'onAccent', 'line', 'soft', 'code'];
 
@@ -50,10 +50,10 @@ function paletteTokens(p, dark) {
   set('alias-bg-layer-2 alias-bg-overlay specific-menu menu-surface-fill alias-menu-group-header-fill', p.raised);
   set('alias-bg-layer-3 alias-bg-module-platform alias-bg-multi-select specific-selector specific-tip alias-button-floating-hover alias-interactive-bg-hover-solid', p.soft);
 
-  // Type. Primary and secondary are deliberately close in value; the page
-  // stays readable in long sessions without grey-on-grey captions.
+  // The three text steps remain opaque even on tinted sidebars and popovers.
   set('alias-label-primary alias-label-primary-bluish alias-brand-text alias-menu-icon alias-label-document-preview', p.text);
-  set('alias-label-secondary alias-label-primary-dimmed alias-label-tertiary alias-label-caption', p.muted);
+  set('alias-label-secondary alias-label-primary-dimmed', mix(p.muted, p.text, .30));
+  set('alias-label-tertiary alias-label-caption', p.muted);
 
   // Accent and its controls. Hover is derived from the accent itself so every
   // palette keeps a believable pressed state instead of a flat fill.
@@ -63,12 +63,17 @@ function paletteTokens(p, dark) {
   // Inverted text sits on the inverse neutral surface, not the brand surface.
   set('alias-label-primary-inverted', p.bg);
   set('alias-brand-primary-invert', p.text);
-  set('alias-border-l1 alias-border-l2 alias-border-l2-darkmode-thin alias-border-l3 alias-border-l4 alias-button-ghost-active-border elevation-stroke-color', p.line);
+  set('alias-border-l1 alias-border-l2-darkmode-thin elevation-stroke-color', p.line);
+  set('alias-border-l2 alias-button-ghost-active-border', mix(p.line, p.muted, .22));
+  set('alias-border-l3', mix(p.line, p.muted, .40));
+  set('alias-border-l4', mix(p.line, p.muted, .62));
 
   // Interaction fills: a whisper of accent, never a wash of color.
-  set('alias-button-primary-dimmed alias-button-elevated-fill alias-button-ghost-active-fill alias-button-ghost-active-hover', p.soft);
+  set('alias-button-primary-dimmed alias-button-ghost-active-fill', p.soft);
+  set('alias-button-elevated-fill', p.raised);
+  set('alias-button-ghost-active-hover', mix(p.soft, p.accent, .045));
   set('alias-interactive-bg-hover', p.accent + (dark ? '1c' : '0f'));
-  set('alias-interactive-bg-active alias-interactive-bg-hover-accent', p.accent + '2b');
+  set('alias-interactive-bg-active alias-interactive-bg-hover-accent', p.accent + (dark ? '25' : '15'));
   set('alias-bg-document-selection', p.accent + '33');
   set('alias-state-business-tertiary specific-bubble specific-bubble-highlight specific-sidebar-nav-item-active-accent', p.soft);
 
@@ -76,14 +81,14 @@ function paletteTokens(p, dark) {
   // surface tokens. Without these the new surfaces keep the native palette and
   // a chosen theme stops at the older controls.
   set('alias-card-fill', p.surface);
-  set('alias-card-fill-hover', p.soft);
+  set('alias-card-fill-hover', mix(p.surface, p.soft, .70));
   set('alias-card-tile-fill', p.soft);
   set('alias-border-selected', p.accent);
   set('alias-label-on-color', p.onAccent);
   set('alias-hovercard-bg', p.raised);
   set('alias-hovercard-label-primary', p.text);
-  set('alias-hovercard-label-secondary', p.muted);
-  set('alias-hovercard-label-tertiary', p.muted + 'cc');
+  set('alias-hovercard-label-secondary', mix(p.muted, p.text, .30));
+  set('alias-hovercard-label-tertiary', p.muted);
   // The light toast sits on the inverted `alias-toast-bg` (the primary text
   // colour), so its action uses the on-accent foreground instead of the accent.
   set('alias-toast-action', dark ? p.accent : p.onAccent);
@@ -112,8 +117,9 @@ function paletteTokens(p, dark) {
 
   // Code and quoting materials.
   set('alias-markdown-code-block alias-markdown-inline-code specific-login-input', p.code);
-  set('alias-markdown-code-block-banner', mix(p.code, dark ? '#ffffff' : '#000000', 0.05));
-  set('alias-markdown-citation alias-markdown-tag alias-markdown-placeholder alias-markdown-code-segment-selected alias-markdown-code-segment-unselected', p.soft);
+  set('alias-markdown-code-block-banner', mix(p.code, p.line, .27));
+  set('alias-markdown-citation alias-markdown-tag alias-markdown-placeholder alias-markdown-code-segment-selected', p.soft);
+  set('alias-markdown-code-segment-unselected', p.code);
 
   // Chrome details.
   set('alias-scrollbar-bg-l1 alias-scrollbar-bg-l2', p.muted + '4d');
@@ -140,13 +146,19 @@ function compileTheme(theme, signature = true) {
   const light = paletteTokens(theme.light, false), dark = paletteTokens(theme.dark, true);
   const tokens = Object.fromEntries(Object.keys(light).map(key => [key, { light: light[key], dark: dark[key] }]));
   if (signature) {
-    // Each new design language changes existing public surfaces as well as
-    // colour: quiet tonal panels, a structured studio, soft layers, or rules.
+    // Small differences in elevation, edge and type belong to each material.
+    // Shadow geometry is in CSS pixels; tint and intensity follow the scheme.
     const treatments = {
-      botanical: { sidebar: .10, card: .05, input: .05, border: .08, heading: '600', shadow: '0 8px 24px #00000024' },
-      studio: { sidebar: .025, card: .02, input: .015, border: .32, heading: '650', shadow: '0 2px 0 #00000038' },
-      soft: { sidebar: .10, card: .08, input: .07, border: .04, heading: '600', shadow: '0 12px 32px #00000030' },
-      classic: { sidebar: .06, card: .025, input: .025, border: .30, heading: '700', shadow: '0 3px 0 #00000040' },
+      minimal:   { sidebar: .03, card: .01, input: .02, border: .10, heading: '650', shadows: ['0 1px 2px', '0 2px 5px', '0 5px 12px'] },
+      editorial: { sidebar: .02, card: .01, input: .02, border: .13, heading: '600', shadows: ['0 1px 0', '0 2px 1px', '1px 4px 6px'] },
+      glass:     { sidebar: .04, card: .02, input: .03, border: .04, heading: '600', shadows: ['0 2px 5px', '0 5px 14px', '0 10px 25px'] },
+      organic:   { sidebar: .04, card: .02, input: .03, border: .08, heading: '600', shadows: ['0 1px 3px', '0 3px 9px', '0 6px 18px'] },
+      geometric: { sidebar: .02, card: .01, input: .02, border: .16, heading: '700', shadows: ['0 1px 0', '1px 2px 0', '2px 3px 0'] },
+      terminal:  { sidebar: .03, card: .01, input: .025, border: .12, heading: '650', shadows: ['0 1px 0', '0 2px 2px', '0 4px 7px'] },
+      botanical: { sidebar: .045, card: .03, input: .025, border: .08, heading: '600', shadows: ['0 2px 4px', '0 4px 10px', '0 8px 20px'] },
+      studio:    { sidebar: .035, card: .02, input: .025, border: .14, heading: '650', shadows: ['0 1px 1px', '0 2px 3px', '0 4px 10px'] },
+      soft:      { sidebar: .04, card: .03, input: .03, border: .04, heading: '600', shadows: ['0 2px 6px', '0 5px 16px', '0 10px 28px'] },
+      classic:   { sidebar: .025, card: .02, input: .025, border: .15, heading: '700', shadows: ['0 1px 0', '0 2px 2px', '1px 4px 6px'] },
     };
     const treatment = treatments[theme.design];
     if (treatment) {
@@ -156,10 +168,11 @@ function compileTheme(theme, signature = true) {
         tokens['--dsw-alias-card-fill'][mode] = mix(p.surface, p.accent, treatment.card);
         tokens['--dsw-specific-input-major'][mode] = mix(p.surface, p.accent, treatment.input);
         tokens['--dsw-elevation-stroke-color'][mode] = mix(p.line, p.text, treatment.border);
-        for (const level of ['lv1', 'lv2', 'lv3']) {
-          const key = `--dsw-shadow-${level}`;
+        for (const [index, geometry] of treatment.shadows.entries()) {
+          const key = `--dsw-shadow-lv${index + 1}`;
+          const ink = mode === 'light' ? p.text + '24' : mix(p.bg, '#000000', .60) + '85';
           tokens[key] ??= {};
-          tokens[key][mode] = treatment.shadow;
+          tokens[key][mode] = `${geometry} ${ink}`;
         }
         tokens['--dsw-alias-border-l1'][mode] = mix(p.line, p.text, treatment.border);
         for (const level of [1, 2, 3]) {
@@ -217,8 +230,8 @@ function mountLayer(themeService, form, catalog) {
   return () => { disposed = true; unsubscribe(); release?.(); release = undefined; };
 }
 
-    const dictionaries = {"zh":{"meta":{"title":"主题工坊 · Atelier","description":"十套明暗配色，以及 DSH 原生主题；原生设置持久化，可扩展、可恢复。"},"ui":{"title":"主题工坊","subtitle":"把日常的工作空间，变成喜欢的模样。","current":"当前","native":"DSH 原生","collection":"主题","makeItYours":"细节","appearance":"明暗模式","appearanceDescription":"与原生外观设置同步，支持跟随系统；切换后上方预览会同步更新。","signature":"设计细节","signatureDescription":"使用主题的圆角、标题与表面细节；关闭后只保留配色。","light":"浅色","dark":"深色","system":"跟随系统","applied":"已应用","footer":"非官方主题；字体与代码高亮沿用原生设置。","saved":"已保存，下次启动继续生效。","saving":"正在保存…","saveError":"保存未成功，已保留原设置。请检查连接或设置权限后重试。","loading":"正在读取主题设置…","unavailable":"主题设置尚未加载，请重新打开 Harness。","readOnly":"当前设置为只读，可以查看主题，暂时无法保存。","unsupported":"此版本缺少主题图层接口，请升级 DeepSeek Harness 后使用。","previewNew":"新对话","previewRecent":"最近","previewChat":"工作区","previewNotes":"设计笔记","previewPrompt":"帮我整理一下思路","previewAnswer":"当然，我们从这里开始。","previewInput":"输入消息…"}},"en":{"meta":{"title":"Theme atelier","description":"Ten light and dark palettes, plus the DSH original theme, with native settings and reversible token layers."},"ui":{"title":"Theme atelier","subtitle":"Make your everyday workspace feel like you.","current":"Current","native":"DSH Original","collection":"Themes","makeItYours":"Details","appearance":"Appearance","appearanceDescription":"Uses native appearance settings, including your system preference. The previews above follow the active mode.","signature":"Design details","signatureDescription":"Use theme-specific corners, headings and surfaces. Turn off for palette only.","light":"Light","dark":"Dark","system":"System","applied":"Applied","footer":"Unofficial themes. Fonts and syntax colors follow your native settings.","saved":"Saved. Your theme will return next time.","saving":"Saving…","saveError":"Could not save. Previous settings are kept. Check your connection or write access and retry.","loading":"Loading theme settings…","unavailable":"Theme settings are not available yet. Reopen Harness.","readOnly":"Settings are read-only. You can browse themes, but cannot save changes.","unsupported":"This version has no theme layer API. Please update DeepSeek Harness.","previewNew":"New chat","previewRecent":"Recent","previewChat":"Workspace","previewNotes":"Design notes","previewPrompt":"Help me organize my ideas","previewAnswer":"Sure, let’s start here.","previewInput":"Message…"}}};
-    const styles = "/* Theme atelier settings page. The page borrows the host's semantic tokens so\r\n   it changes with the applied theme; every preview is painted from its own\r\n   palette. No host selectors, no external assets. */\r\n\r\n.at-page{\r\n  --at-line:var(--dsw-alias-border-l1);\r\n  --at-line-strong:var(--dsw-alias-border-l2);\r\n  --at-muted:var(--dsw-alias-label-tertiary);\r\n  --at-soft:var(--dsw-alias-label-secondary);\r\n  --at-surface:var(--dsw-alias-bg-layer-1);\r\n  --at-accent:var(--dsw-alias-brand-primary);\r\n  --at-shadow:color-mix(in oklab,var(--dsw-alias-label-primary) 22%,transparent);\r\n  box-sizing:border-box;\r\n  width:100%;\r\n  max-width:960px;\r\n  margin:0 auto;\r\n  padding:30px 30px 24px;\r\n  color:var(--dsw-alias-label-primary);\r\n  font:13px/1.55 var(--dsw-font-family,\"Segoe UI\",\"Microsoft YaHei\",system-ui,sans-serif);\r\n  container-type:inline-size;\r\n}\r\n.at-page *{box-sizing:border-box}\r\n.at-page h1,.at-page h2,.at-page h3,.at-page p{margin:0}\r\n.at-page button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}\r\n.at-page button:disabled{opacity:.45;cursor:default}\r\n.at-page :focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--at-accent));outline-offset:2px}\r\n\r\n/* header */\r\n.at-head{margin-bottom:32px;padding-bottom:22px;border-bottom:1px solid var(--at-line)}\r\n.at-head-copy{min-width:0}\r\n.at-head h1{font-size:23px;font-weight:650;letter-spacing:-.025em;line-height:1.25}\r\n.at-subtitle{margin-top:7px;max-width:56ch;font-size:12.5px;line-height:1.6;color:var(--at-muted)}\r\n.at-current{display:flex;align-items:center;gap:7px;margin-top:11px;font-size:11.5px;color:var(--at-muted)}\r\n.at-current i{width:6px;height:6px;border-radius:50%;flex:none;box-shadow:0 0 0 3px color-mix(in oklab,var(--at-accent) 14%,transparent)}\r\n\r\n/* notices */\r\n.at-note{margin:0 0 18px;padding:9px 12px;border:1px solid var(--at-line);border-radius:calc(var(--dsw-radius-md,10px) + 1px);background:var(--at-surface);color:var(--at-soft);font-size:11.5px;line-height:1.55}\r\n.at-note[role=\"alert\"]{border-color:color-mix(in oklab,var(--dsw-alias-state-error-primary) 35%,var(--at-line));color:var(--dsw-alias-state-error-primary)}\r\n\r\n/* section headings */\r\n.at-gallery{margin-bottom:30px}\r\n.at-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 14px}\r\n.at-section-head h2{font-size:13px;font-weight:650;letter-spacing:0}\r\n\r\n/* A quiet gallery of miniature workspaces. Each palette provides its own\r\n   surfaces; names and selection live outside the illustration for clarity. */\r\n.at-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:22px 18px}\r\n.at-card{display:block;min-width:0;text-align:left;border-radius:12px}\r\n .at-stage{position:relative;display:block;height:190px;padding:10px 10px 0;border:1px solid var(--at-line);border-radius:10px;background:var(--pv-sidebar);overflow:hidden;transition:border-color .18s,box-shadow .18s}\r\n.at-card:hover:not(:disabled) .at-stage{border-color:var(--at-line-strong);box-shadow:0 8px 22px -16px var(--at-shadow)}\r\n.at-card[aria-pressed=\"true\"] .at-stage{border-color:var(--at-accent);box-shadow:0 0 0 1px var(--at-accent)}\r\n.at-workspace{display:flex;height:100%;overflow:hidden;border:1px solid var(--pv-line);border-bottom:0;border-radius:6px 6px 0 0;background:var(--pv-bg);box-shadow:0 4px 16px rgb(0 0 0/.1);color:var(--pv-text)}\r\n.at-rail{display:flex;flex:0 0 28%;min-width:64px;flex-direction:column;gap:3px;padding:10px 6px;background:var(--pv-sidebar);border-right:1px solid var(--pv-line);font-size:8px;line-height:1.3;white-space:nowrap;overflow:hidden}\r\n.at-rail-brand{display:flex;align-items:center;gap:5px;margin:0 3px 10px;font-size:9px;font-weight:650}\r\n.at-rail-mark{width:10px;height:10px;border-radius:3px;background:var(--pv-accent);flex:none}\r\n.at-rail-new,.at-rail-active,.at-rail-item{display:block;padding:5px;border-radius:4px;overflow:hidden;text-overflow:ellipsis}\r\n.at-rail-new{border:1px solid var(--pv-line)}\r\n.at-rail-label{margin:8px 5px 1px;color:var(--pv-muted);font-size:7px}\r\n.at-rail-active{background:var(--pv-soft);font-weight:600}\r\n.at-rail-item{color:var(--pv-muted)}\r\n.at-main{display:flex;flex:1;min-width:0;flex-direction:column}\r\n.at-main-toolbar{height:27px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 10px;border-bottom:1px solid var(--pv-line);font-size:8px;font-weight:600}\r\n.at-toolbar-dot{font-size:12px;line-height:1;color:var(--pv-muted)}\r\n.at-preview-content{display:flex;flex:1;min-height:0;flex-direction:column;gap:9px;width:100%;max-width:230px;margin:0 auto;padding:11px 10px 0;font-size:8px;line-height:1.4}\r\n.at-prompt{align-self:flex-end;max-width:95%;padding:5px 8px;border-radius:var(--pv-rad,7px);background:var(--pv-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\r\n.at-answer{display:flex;gap:6px;min-width:0}\r\n.at-answer-mark{display:flex;align-items:center;justify-content:center;flex:none;width:14px;height:14px;color:var(--pv-accent);font-size:13px}\r\n.at-answer-body{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}\r\n.at-answer-title{font-family:var(--pv-font,inherit);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\r\n.at-code{display:block;padding:7px;border:1px solid var(--pv-line);border-radius:var(--pv-rad,7px);background:var(--pv-code);font:8px/1.3 Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\r\n.at-code span{color:var(--pv-accent)}\r\n.at-code b{font-weight:400;color:var(--pv-muted)}\r\n.at-composer{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:auto;padding:6px 7px;border:1px solid var(--pv-line);border-bottom:0;border-radius:var(--pv-rad,7px) var(--pv-rad,7px) 0 0;background:var(--pv-input);color:var(--pv-muted);white-space:nowrap;overflow:hidden}\r\n.at-cta{display:flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:5px;background:var(--pv-accent);color:var(--pv-on-accent);font-size:10px;flex:none}\r\n.at-card-info{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:33px;padding:9px 2px 0}\r\n.at-card-name{font-size:13px;font-weight:600;line-height:1.3}\r\n.at-applied{display:inline-flex;align-items:center;gap:4px;color:var(--at-accent);font-size:11px;font-weight:600;white-space:nowrap}\r\n.at-w90{width:90%}\r\n.at-w70{width:70%}\r\n.at-w60{width:60%}\r\n.at-w50{width:50%}\r\n\r\n/* shared settings: native rows, no nested panel */\r\n.at-panel{border-top:1px solid var(--at-line)}\r\n.at-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid var(--at-line)}\r\n.at-row-copy{min-width:0}\r\n.at-row-copy h3{font-size:12.5px;font-weight:600}\r\n.at-row-copy p{max-width:48ch;margin-top:3px;font-size:11.5px;line-height:1.55;color:var(--at-muted)}\r\n.at-segment{display:inline-flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--at-line);border-radius:calc(var(--dsw-radius-md,10px) + 1px);background:var(--dsw-alias-bg-base);flex:none}\r\n.at-segment button{height:26px;padding:0 12px;border-radius:var(--dsw-radius-sm,7px);background:transparent;color:var(--at-soft);font-size:11.5px;white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s}\r\n.at-segment button:hover:not(:disabled){color:var(--dsw-alias-label-primary)}\r\n.at-segment button[aria-pressed=\"true\"]{background:var(--at-surface);color:var(--dsw-alias-label-primary);box-shadow:0 1px 2px rgb(0 0 0/.08),0 0 0 1px var(--at-line)}\r\n.at-switch{position:relative;flex:none;width:36px;height:20px;border:1px solid var(--at-line-strong);border-radius:999px;background:var(--dsw-alias-bg-base);transition:background .16s,border-color .16s}\r\n.at-switch span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--dsw-alias-switch-thumb,var(--at-surface));box-shadow:0 1px 2px rgb(0 0 0/.22);transition:transform .16s,background .16s}\r\n.at-switch[aria-checked=\"true\"]{background:var(--at-accent);border-color:var(--at-accent)}\r\n.at-switch[aria-checked=\"true\"] span{transform:translateX(16px);background:var(--dsw-alias-label-primary-foreground,#fff)}\r\n\r\n/* footer and status */\r\n.at-foot{margin-top:20px;font-size:11px;line-height:1.6;color:var(--at-muted)}\r\n.at-status{min-height:16px;margin-top:6px;font-size:11px;color:var(--at-muted)}\r\n\r\n@container(max-width:720px){\r\n  .at-subtitle{max-width:none}\r\n}\r\n@container(max-width:660px){\r\n  .at-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}\r\n}\r\n@container(max-width:400px){\r\n  .at-grid{grid-template-columns:minmax(0,1fr)}\r\n  .at-row{align-items:flex-start;flex-direction:column;gap:10px}\r\n}\r\n@media(max-width:640px){\r\n  .at-page{padding:20px 16px 16px}\r\n  .at-head h1{font-size:18px}\r\n}\r\n@media(prefers-reduced-motion:reduce){\r\n  .at-page *{transition:none!important;animation:none!important}\r\n}\r\n@media(forced-colors:active){\r\n  .at-stage,.at-segment,.at-switch,.at-note{border:1px solid CanvasText}\r\n  .at-card[aria-pressed=\"true\"] .at-stage{outline:2px solid Highlight;outline-offset:-2px}\r\n  .at-applied{color:Highlight}\r\n}\r\n";
+    const dictionaries = {"zh":{"meta":{"title":"主题工坊 · Atelier","description":"预览十套明暗主题与 DSH 原生外观，选好后应用到工作区。"},"ui":{"title":"主题工坊","current":"当前主题","native":"DSH 原生","collection":"选择主题预览","preview":"对话样张","previewMode":"样张明暗","follow":"随应用","apply":"应用此主题","makeItYours":"全局外观","appearance":"DSH 明暗模式","signature":"主题设计细节","signatureDescription":"标题字体、圆角和阴影","light":"浅色","dark":"深色","system":"跟随系统","applied":"已应用","saved":"设置已保存。","saving":"正在保存…","saveError":"保存失败。请检查连接或设置写入权限，再试一次。","loading":"正在读取主题设置…","unavailable":"主题设置暂时不可用，请重新打开 Harness。","readOnly":"设置为只读，仍可预览所有主题。","unsupported":"此版本缺少主题图层接口，请升级 DeepSeek Harness 后应用。","previewChat":"工作区对话","previewPrompt":"这个主题怎么写进配置？","previewAnswer":"主题配置","previewInput":"继续对话…"}},"en":{"meta":{"title":"Theme atelier","description":"Preview ten light and dark themes alongside the DSH original, then apply a theme to your workspace."},"ui":{"title":"Theme atelier","current":"Current theme","native":"DSH Original","collection":"Theme to preview","preview":"Conversation preview","previewMode":"Preview lighting","follow":"Follow app","apply":"Apply theme","makeItYours":"Workspace appearance","appearance":"DSH appearance","signature":"Theme details","signatureDescription":"Heading fonts, corners and shadows","light":"Light","dark":"Dark","system":"System","applied":"Applied","saved":"Settings saved.","saving":"Saving…","saveError":"Could not save. Check your connection or write access, then try again.","loading":"Reading theme settings…","unavailable":"Theme settings are unavailable. Reopen Harness to try again.","readOnly":"Settings are read-only. You can still preview every theme.","unsupported":"This version lacks theme layers. Update DeepSeek Harness to apply a theme.","previewChat":"Workspace conversation","previewPrompt":"How do I set this theme in code?","previewAnswer":"Theme configuration","previewInput":"Continue the conversation…"}}};
+    const styles = "/* The settings chrome follows the host. Only the specimen and its palette samples use the candidate theme. */\n.at-page {\n  --at-ink: var(--dsw-alias-label-primary);\n  --at-soft: var(--dsw-alias-label-secondary);\n  --at-line: var(--dsw-alias-border-l1);\n  --at-fill: var(--dsw-alias-bg-layer-1);\n  --at-brand: var(--dsw-alias-brand-primary);\n  box-sizing: border-box; width: 100%; max-width: 960px; margin: 0 auto; padding: clamp(16px, 3vw, 32px);\n  container-type: inline-size; color: var(--at-ink); font: 14px/1.5 var(--dsw-font-family,system-ui,sans-serif);\n}\n.at-page *, .at-page *::before, .at-page *::after { box-sizing: border-box }\n.at-page :where(h1,h2,h3,p,fieldset,legend) { margin: 0; padding: 0 }\n.at-page :where(button,select) { font: inherit; color: inherit }\n.at-page :where(button) { cursor: pointer }\n.at-page :where(button,fieldset):disabled { cursor: default }\n.at-page :focus-visible, .at-chip input:focus-visible + .at-chip-face { outline: 2px solid var(--dsw-focus-ring-color,var(--at-brand)); outline-offset: 2px }\n.at-head { margin-bottom: 24px }\n.at-head h1 { font-size: 24px; line-height: 1.3; font-weight: 650 }\n.at-head p, .at-row p, .at-current, .at-status { color: var(--at-soft); font-size: 13px }\n.at-head p { margin-top: 4px }\n.at-note { padding: 8px 12px; border-left: 3px solid var(--at-brand); background: var(--at-fill); margin-bottom: 14px }\n.at-gallery { display: grid; grid-template-columns: minmax(145px, 1fr) minmax(0, 2.7fr); gap: clamp(16px,3%,32px); align-items: start }\n.at-picker, .at-proof { min-width: 0 }\n.at-rail fieldset { border: 0; min-inline-size: 0 }\n.at-rail legend, .at-select { font-size: 13px; font-weight: 600 }\n.at-rail legend { margin: 0 0 8px 2px }\n.at-chip { display: block; position: relative; cursor: pointer }\n.at-chip input, .at-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }\n.at-chip-face { display: flex; align-items: center; min-height: 33px; padding: 5px 7px; gap: 10px; border: 1px solid transparent; border-radius: var(--dsw-radius-sm,5px) }\n.at-chip-face:hover { background: var(--dsw-alias-interactive-bg-hover) }\n.at-chip input:checked + .at-chip-face { background: var(--at-fill); border-color: var(--dsw-alias-border-l2,var(--at-line)); font-weight: 650 }\n.at-chip input:disabled + .at-chip-face { cursor: default }\n.at-swatch { flex: none; width: 28px; height: 19px; border: 1px solid var(--at-line); border-radius: 3px; background: linear-gradient(105deg,var(--sample-bg) 38%,var(--sample-soft) 38% 65%,var(--sample-ink) 65%) }\n.at-chip-name { font-size: 13px; overflow-wrap: anywhere }\n.at-chip-check { margin-inline-start: auto; display: inline-flex; align-items: center; color: var(--at-soft) }\n.at-select { display: none }\n.at-select select { display: block; max-width: 100%; width: 100%; margin-top: 4px; min-height: 38px; padding: 6px 10px; background: var(--at-fill); border: 1px solid var(--dsw-alias-border-l2,var(--at-line)); border-radius: var(--dsw-radius-sm,5px) }\n.at-proof-head { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 10px }\n.at-proof-head h2 { font-size: 20px; font-weight: 640; overflow-wrap: anywhere }\n.at-preview-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--at-soft); font-size: 12px }\n.at-specimen { color: var(--pv-text); background: var(--pv-bg); border: 1px solid var(--pv-line); border-radius: var(--pv-rad); overflow: hidden }\n.at-preview-bar { display: flex; align-items: center; gap: 8px; padding: 11px 20px; color: var(--pv-text); background: var(--pv-sidebar); border-bottom: 1px solid var(--pv-line); font-size: 13px; font-weight: 600 }\n.at-preview-bar svg { color: var(--pv-accent) }\n.at-preview-body { display: flex; flex-direction: column; gap: 18px; padding: clamp(15px,4cqi,32px) }\n.at-prompt { align-self: flex-end; max-width: 90%; padding: 7px 12px; border-radius: var(--pv-rad); background: var(--pv-soft); font-size: 13px }\n.at-response { display: grid; gap: 6px; background: var(--pv-surface); padding: 14px; border-radius: var(--pv-rad); overflow-wrap: anywhere }\n.at-response strong { font-family: var(--pv-font); font-size: clamp(18px,3cqi,24px); line-height: 1.35 }\n.at-response p { font-size: 14px }\n.at-response code { display: block; padding: 10px 12px; margin-top: 4px; border-inline-start: 3px solid var(--pv-accent); background: var(--pv-code); color: var(--pv-text); font: 13px/1.5 var(--ds-font-family-code,var(--dsh-font-family-code,monospace)) }\n.at-response code b { color: var(--pv-accent) }\n.at-response code span { color: var(--pv-muted) }\n.at-composer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: var(--pv-rad); border: 1px solid var(--pv-line); background: var(--pv-input); color: var(--pv-muted); font-size: 13px }\n.at-composer span { display: grid; place-items: center; flex: none; width: 25px; height: 25px; background: var(--pv-accent); color: var(--pv-on-accent); border-radius: var(--pv-rad); font-weight: 700 }\n.at-apply-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px }\n.at-current b { color: var(--at-ink) }\n.at-apply { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--dsw-radius-sm,5px); border: 1px solid transparent; background: var(--at-ink); color: var(--dsw-alias-bg-base); font-weight: 600 }\n.at-apply:hover:enabled { text-decoration: underline; text-underline-offset: 3px }\n.at-apply:disabled { background: var(--at-fill); color: var(--at-soft); border-color: var(--at-line) }\n.at-status { min-height: 1.5em; margin: 6px 0 12px; text-align: end }\n.at-status[role=alert], .at-note[role=alert] { color: var(--dsw-alias-state-error-primary) }\n.at-settings { border-top: 1px solid var(--at-line); padding-top: 14px }\n.at-settings h2 { font-size: 16px }\n.at-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--at-line) }\n.at-row h3 { font-size: 14px; font-weight: 600 }\n.at-row p { max-width: 55ch; margin-top: 2px }\n.at-segment { display: inline-flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--at-line); border-radius: var(--dsw-radius-sm,5px); padding: 2px; color: var(--at-ink) }\n.at-segment button { border: 1px solid transparent; background: transparent; border-radius: var(--dsw-radius-sm,4px); padding: 4px 8px; font-size: 12px }\n.at-segment [aria-pressed=true] { background: var(--at-fill); border-color: var(--dsw-alias-border-l2,var(--at-line)); font-weight: 650 }\n.at-segment button:disabled, .at-switch:disabled { opacity: .6 }\n.at-switch { flex: none; display: flex; align-items: center; height: 24px; width: 40px; padding: 3px; border: 1px solid var(--dsw-alias-border-l2,var(--at-line)); border-radius: 20px; background: var(--at-fill) }\n.at-switch span { height: 16px; width: 16px; border-radius: 50%; background: var(--at-soft) }\n.at-switch[aria-checked=true] { background: var(--at-ink); justify-content: flex-end }\n.at-switch[aria-checked=true] span { background: var(--dsw-alias-bg-base) }\n@container (max-width: 600px) {\n  .at-gallery { grid-template-columns: minmax(0,1fr); gap: 16px }\n  .at-select { display: block }\n  .at-rail { display: none }\n}\n@container (max-width: 350px) {\n  .at-proof-head, .at-row { align-items: flex-start; flex-direction: column }\n  .at-preview-body { gap: 12px }\n}\n@media (prefers-reduced-motion: no-preference) { .at-chip-face { transition: background-color .12s ease } }\n@media (forced-colors: active) {\n  .at-chip input:checked + .at-chip-face, .at-segment [aria-pressed=true] { outline: 1px solid Highlight }\n  .at-switch span, .at-chip-check { color: CanvasText; border: 1px solid ButtonText }\n}\n";
 
     const SERIF = '"Sitka Display", "Palatino Linotype", "Book Antiqua", Charter, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", SimSun, serif';
 
@@ -272,107 +285,113 @@ function mountLayer(themeService, form, catalog) {
       };
     }
 
-    // A compact conversation makes the palette's hierarchy legible at a glance.
+    const choices = [NATIVE, ...themes];
+    const labelOf = (id, t) => t(id === 'native' ? 'native' : `${id}.name`);
+    const selectTheme = snapshot => snapshot;
+
     function ThemePreview({ theme, scheme, signature, t }) {
-      return h('span', { className: `at-stage at-design-${theme.design}`, style: previewStyle(theme[scheme], theme, scheme, signature), 'aria-hidden': true },
-        h('span', { className: 'at-workspace' },
-          h('span', { className: 'at-rail' },
-            h('span', { className: 'at-rail-brand' }, h('span', { className: 'at-rail-mark' }), 'atelier'),
-            h('span', { className: 'at-rail-new' }, '+ ', t('previewNew')),
-            h('span', { className: 'at-rail-label' }, t('previewRecent')),
-            h('span', { className: 'at-rail-active' }, t('previewChat')),
-            h('span', { className: 'at-rail-item' }, t('previewNotes'))),
-          h('span', { className: 'at-main' },
-            h('span', { className: 'at-main-toolbar' }, t('previewChat'), h('span', { className: 'at-toolbar-dot' }, '···')),
-            h('span', { className: 'at-preview-content' },
-              h('span', { className: 'at-prompt' }, t('previewPrompt')),
-              h('span', { className: 'at-answer' },
-                h('span', { className: 'at-answer-mark' }, '✳'),
-                h('span', { className: 'at-answer-body' },
-                  h('span', { className: 'at-answer-title' }, t('previewAnswer')),
-                  h('span', { className: 'at-code' }, h('span', null, 'const '), 'theme = ', h('b', null, '"', theme.id, '"')))),
-              h('span', { className: 'at-composer' }, t('previewInput'), h('span', { className: 'at-cta' }, '↑'))))));
+      return h('div', { className: 'at-specimen', style: previewStyle(theme[scheme], theme, scheme, signature),
+        role: 'img', 'aria-label': `${t('preview')}, ${labelOf(theme.id, t)}, ${t(scheme)}` },
+        h('div', { className: 'at-preview-bar' }, h(PaletteMark, { size: 14 }), t('previewChat')),
+        h('div', { className: 'at-preview-body' },
+          h('div', { className: 'at-prompt' }, t('previewPrompt')),
+          h('div', { className: 'at-response' },
+            h('strong', null, t('previewAnswer')),
+            h('code', null, h('b', null, 'const'), ' theme = ', h('span', null, `"${theme.id}"`))),
+          h('div', { className: 'at-composer' }, t('previewInput'), h('span', null, '↑'))));
     }
 
-    function ThemeCard({ theme, scheme, signature, label, applied, disabled, onPick, t }) {
-      return h('button', {
-        type: 'button', className: 'at-card', 'aria-pressed': applied, disabled,
-        'aria-label': `${label}${applied ? ` · ${t('applied')}` : ''}`,
-        onClick: () => onPick(theme.id),
-      },
-        h(ThemePreview, { theme, scheme, signature, t }),
-        h('span', { className: 'at-card-info' },
-          h('span', { className: 'at-card-name' }, label),
-          applied ? h('span', { className: 'at-applied' }, h(CheckMark), t('applied')) : null));
+    function Picker({ draft, applied, scheme, browse, busy, t }) {
+      const browseEdge = event => {
+        if (event.key !== 'Home' && event.key !== 'End') return;
+        event.preventDefault();
+        const id = (event.key === 'Home' ? choices[0] : choices[choices.length - 1]).id;
+        const input = Array.from(event.currentTarget.form.elements).find(item => item.type === 'radio' && item.value === id);
+        input?.focus();
+        browse(id);
+      };
+      return h('div', { className: 'at-picker' },
+        h('form', { className: 'at-rail', onSubmit: event => event.preventDefault() },
+          h('fieldset', { disabled: busy },
+            h('legend', null, t('collection')),
+            choices.map(theme => h('label', { key: theme.id, className: 'at-chip' },
+              h('input', { name: 'atelier-preview', type: 'radio', value: theme.id, checked: theme.id === draft,
+                onChange: () => browse(theme.id), onKeyDown: browseEdge }),
+              h('span', { className: 'at-chip-face' },
+                h('span', { className: 'at-swatch', 'aria-hidden': true, style: {
+                  '--sample-bg': theme[scheme].bg, '--sample-soft': theme[scheme].soft, '--sample-ink': theme[scheme].accent,
+                } }),
+                h('span', { className: 'at-chip-name' }, labelOf(theme.id, t)),
+                theme.id === applied ? h('span', { className: 'at-chip-check' }, h(CheckMark), h('span', { className: 'at-sr' }, t('applied'))) : null))))),
+        h('label', { className: 'at-select' }, t('collection'),
+          h('select', { value: draft, disabled: busy, onChange: event => browse(event.target.value) },
+            choices.map(theme => h('option', { key: theme.id, value: theme.id },
+              labelOf(theme.id, t) + (theme.id === applied ? ` (${t('applied')})` : ''))))));
     }
 
-    function Atelier({ t, useSettings, useTheme, save, setMode, compatible }) {
-      const settings = useSettings(), current = useTheme();
-      const [pending, setPending] = React.useState(false), [message, setMessage] = React.useState('');
+    function ModeGroup({ label, modes, value, choose, disabled, t }) {
+      return h('div', { className: 'at-segment', role: 'group', 'aria-label': label },
+        modes.map(mode => h('button', { key: mode, type: 'button', 'aria-pressed': value === mode,
+          disabled, onClick: () => choose(mode) }, t(mode))));
+    }
+
+    function Atelier({ t, useSettings, useTheme, useLegacyTheme, save, setMode, compatible }) {
+      const readTheme = useTheme ?? useLegacyTheme;
+      const settings = useSettings(), current = readTheme(selectTheme);
       const value = settings.value ?? {};
+      const applied = choices.find(theme => theme.id === value.theme)?.id ?? 'native';
+      const [draft, setDraft] = React.useState(null);
+      const [previewMode, setPreviewMode] = React.useState('follow');
+      const [pending, setPending] = React.useState(false);
+      const [message, setMessage] = React.useState('');
       const scheme = current?.active?.colorScheme === 'dark' ? 'dark' : 'light';
-      const selected = themes.find(theme => theme.id === value.theme);
-      const locked = pending || settings.status !== 'ready' || !settings.writable || !compatible;
-      const run = async operation => {
+      const previewScheme = previewMode === 'follow' ? scheme : previewMode;
+      const theme = choices.find(choice => choice.id === (draft ?? applied)) ?? NATIVE;
+      const ready = settings.status === 'ready';
+      const locked = pending || !ready || !settings.writable || !compatible;
+      const alreadyApplied = ready && theme.id === applied;
+      const run = async (operation, onAccepted) => {
+        if (locked) return;
         setPending(true); setMessage('');
-        try { setMessage(t(await operation() ? 'saved' : 'saveError')); }
-        catch { setMessage(t('saveError')); }
+        try {
+          const accepted = await operation();
+          if (accepted) onAccepted?.();
+          setMessage(accepted ? 'saved' : 'saveError');
+        } catch { setMessage('saveError'); }
         finally { setPending(false); }
       };
-      const currentPalette = selected ? selected[scheme] : NATIVE[scheme];
-      const currentLabel = selected ? t(`${selected.id}.name`) : t('native');
-      const choices = [...themes, NATIVE];
-
-      return h('section', { className: 'at-page', 'aria-label': t('title'), 'aria-busy': pending },
-        h('header', { className: 'at-head' },
-          h('div', { className: 'at-head-copy' },
-            h('h1', null, t('title')),
-            h('p', { className: 'at-subtitle' }, t('subtitle')),
-            h('p', { className: 'at-current' },
-              h('i', { style: { background: currentPalette.accent }, 'aria-hidden': true }),
-              `${t('current')} · ${currentLabel} · ${t(scheme)}`))),
-
+      const browse = id => { setDraft(id); setMessage(''); };
+      const feedback = h('p', { className: 'at-status', role: message === 'saveError' ? 'alert' : 'status' },
+        pending ? t('saving') : message ? t(message) : '');
+      return h('section', { className: 'at-page', 'aria-label': t('title') },
+        h('header', { className: 'at-head' }, h('h1', null, t('title'))),
         !compatible ? h('p', { className: 'at-note', role: 'alert' }, t('unsupported')) : null,
-        settings.status !== 'ready' ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
-        settings.status === 'ready' && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
-
-        h('section', { className: 'at-gallery', 'aria-label': t('collection') },
-          h('div', { className: 'at-section-head' }, h('h2', null, t('collection'))),
-          h('div', { className: 'at-grid' }, choices.map(theme => {
-            const label = theme.id === 'native' ? t('native') : t(`${theme.id}.name`);
-            return h(ThemeCard, {
-              key: theme.id, theme, scheme, signature: value.signature !== false, label, t,
-              applied: value.theme === theme.id,
-              disabled: locked,
-              onPick: id => run(() => save('theme', id)),
-            });
-          }))),
-
-        h('section', { className: 'at-settings', 'aria-labelledby': 'at-settings-title' },
-          h('div', { className: 'at-section-head' },
-            h('h2', { id: 'at-settings-title' }, t('makeItYours'))),
-          h('div', { className: 'at-panel' },
-            h('div', { className: 'at-row' },
-              h('div', { className: 'at-row-copy' },
-                h('h3', null, t('appearance')),
-                h('p', null, t('appearanceDescription'))),
-              h('div', { className: 'at-segment', role: 'group', 'aria-label': t('appearance') },
-                ['light', 'dark', 'system'].map(mode => h('button', {
-                  key: mode, type: 'button', 'aria-pressed': current?.preference === mode, disabled: locked,
-                  onClick: () => run(() => setMode(mode)),
-                }, t(mode))))),
-            h('div', { className: 'at-row' },
-              h('div', { className: 'at-row-copy' },
-                h('h3', null, t('signature')),
-                h('p', null, t('signatureDescription'))),
-              h('button', {
-                type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
-                'aria-checked': value.signature !== false, disabled: locked,
-                onClick: () => run(() => save('signature', value.signature === false)),
-              }, h('span'))))),
-
-        h('p', { className: 'at-foot' }, t('footer')),
-        h('p', { className: 'at-status', role: 'status', 'aria-live': 'polite' }, pending ? t('saving') : message));
+        !ready ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
+        ready && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
+        h('div', { className: 'at-gallery' },
+          h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy: pending, t }),
+          h('div', { className: 'at-proof' },
+            h('div', { className: 'at-proof-head' }, h('h2', null, labelOf(theme.id, t)),
+              h('div', { className: 'at-preview-controls' }, h('span', null, t('previewMode')),
+                h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode, choose: setPreviewMode, t }))),
+            h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
+            h('div', { className: 'at-apply-row' },
+              h('p', { className: 'at-current' }, t('current'), ' ', h('b', null, ready ? labelOf(applied, t) : '—')),
+              h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
+                onClick: () => run(() => save('theme', theme.id), () => setDraft(null)) },
+              alreadyApplied ? h(CheckMark) : null, t(alreadyApplied ? 'applied' : 'apply'))))),
+        feedback,
+        h('section', { className: 'at-settings', 'aria-label': t('makeItYours') },
+          h('h2', null, t('makeItYours')),
+          h('div', { className: 'at-row' },
+            h('h3', null, t('appearance')),
+            h(ModeGroup, { label: t('appearance'), modes: ['light', 'dark', 'system'], value: current?.preference,
+              disabled: locked, choose: mode => run(() => setMode(mode)), t })),
+          h('div', { className: 'at-row' },
+            h('div', null, h('h3', null, t('signature')), h('p', null, t('signatureDescription'))),
+            h('button', { type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
+              'aria-checked': value.signature !== false, disabled: locked,
+              onClick: () => run(() => save('signature', value.signature === false)) }, h('span')))));
     }
 
     return {
@@ -403,7 +422,7 @@ function mountLayer(themeService, form, catalog) {
         const actions = {
           compatible,
           useSettings: () => React.useSyncExternalStore(subscribeForm, getForm, getForm),
-          useTheme: () => React.useSyncExternalStore(subscribeTheme, getTheme, getTheme),
+          useLegacyTheme: () => React.useSyncExternalStore(subscribeTheme, getTheme, getTheme),
           save: (field, value) => form.set(field, value),
           // Use the native settings queue so failures reach this panel and every
           // Appearance control follows the same accepted preference.
