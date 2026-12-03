@@ -66,7 +66,7 @@
 
 /* actions */
 .vu-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 12px; }
-.vu-button { height: 32px; padding: 0 14px; border: 1px solid var(--vu-line-strong); border-radius: 8px; background: var(--vu-surface); color: var(--dsw-alias-label-primary); font-size: 12.5px; font-weight: 550; transition: background .16s, border-color .16s; }
+.vu-button { min-width: 96px; height: 34px; padding: 0 20px; border: 1px solid var(--vu-line-strong); border-radius: 8px; background: var(--vu-surface); color: var(--dsw-alias-label-primary); font-size: 12.5px; font-weight: 550; white-space: nowrap; transition: background .16s, border-color .16s; }
 .vu-button:hover:not(:disabled) { border-color: var(--vu-muted); }
 .vu-button.is-primary { border-color: var(--vu-accent); background: var(--vu-accent); color: var(--dsw-alias-label-primary-foreground, Canvas); }
 .vu-button.is-primary:hover:not(:disabled) { filter: brightness(1.06); }
