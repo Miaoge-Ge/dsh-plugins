@@ -71,6 +71,7 @@
 .vu-button.is-primary { border-color: var(--vu-accent); background: var(--vu-accent); color: var(--dsw-alias-label-primary-foreground, Canvas); }
 .vu-button.is-primary:hover:not(:disabled) { filter: brightness(1.06); }
 .vu-note { margin-bottom: 8px; font-size: 11.5px; line-height: 1.6; color: var(--vu-muted); }
+.vu-note.is-warn { color: var(--dsw-alias-state-warn-primary); }
 
 /* settings */
 .vu-settings { margin-top: 26px; padding-top: 4px; border-top: 1px solid var(--vu-line); }

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-version-updater",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Check the official DeepSeek Harness release, show channel versions and release notes, and on Windows download and verify the official installer before telling the user to quit DSH and run it.",
   "private": true,
   "type": "module",

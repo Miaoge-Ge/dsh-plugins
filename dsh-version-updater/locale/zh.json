@@ -43,6 +43,7 @@
     "readOnly": "当前设置为只读，可以查看版本，暂时无法保存修改。",
     "footer": "安装包来自官方下载地址，下载后校验 Authenticode 签名与发布者；未通过校验不会显示为可安装。",
     "releases": "GitHub Releases",
+    "installerMissing": "官方尚未发布这个版本的 Windows 安装包，下载暂不可用。可以等待桌面渠道更新，或查看发布说明了解进度。",
     "error.network": "网络请求失败",
     "error.rate-limited": "请求被限流",
     "error.not-found": "接口返回 404",
@@ -57,6 +58,7 @@
     "error.size": "安装包大小与官方清单不符",
     "error.no-update": "当前已是最新版本",
     "error.no-version": "没有可安装的版本",
+    "error.installer-missing": "该版本尚未提供 Windows 安装包",
     "error.unknown": "未知错误",
     "note.github-rate-limited": "GitHub Releases 查询被限流，发布日期和说明链接可能来自 npm 记录。",
     "note.github-unavailable": "GitHub Releases 查询失败，发布日期和说明链接可能来自 npm 记录。",
@@ -66,6 +68,7 @@
     "note.nightly-feed-unavailable": "开发渠道清单暂时不可用。",
     "note.stable-feed-invalid": "稳定渠道清单格式无法识别。",
     "note.nightly-feed-invalid": "开发渠道清单格式无法识别。",
-    "note.prerelease-only": "官方只发布了预发布版本；如需更新，请在“包含预发布”中开启。"
+    "note.prerelease-only": "官方只发布了预发布版本；如需更新，请在“包含预发布”中开启。",
+    "note.installer-missing": "该版本还没有官方 Windows 安装包；桌面渠道更新后会重新检测到可下载版本。"
   }
 }

@@ -42,9 +42,9 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-version-updater"
 - 下载后用 PowerShell `Get-AuthenticodeSignature` 校验；**签名无效、发布者不一致或产品版本不符都会阻止“安装包已就绪”**。
 - 从不运行下载的安装包，也不调用静默安装参数。安装需要用户保存工作、从系统托盘退出 DSH，再手动运行安装包。
 - 非 Windows 平台明确提示“自动下载安装包仅支持 Windows”，检查功能仍可用。
-- 设置页只展示与操作；它通过 volatile `request` 字段触发 Host 操作，Host 监听 `loader/volatile-update` 并以低频轮询兜底，结果写回 volatile `state` 字段。二者都不手写 profile 文件。
-- 自动检查只把“已完成/失败”状态写入配置；`checking` / `downloading` / `verifying` 等中间状态只留在内存，进程异常退出不会把“检查中”永久写进配置。
+- 设置页通过插件自己的只读 Host 路由读取状态、触发检查与下载；操作不写入 profile，因此不会重载配置或关闭设置窗口。旧版本遗留的 `state`/`request` 配置字段仍被接受但不再使用。
 - 网络失败、GitHub 限流、渠道清单暂不可用等会显示为可读提示；npm、GitHub、渠道清单任一来源可用就能给出结果，只有全部不可达才报网络错误。错误信息会带上底层原因（如 DNS 或 TLS 失败码）。
+- 查出新版本时会探测官方 Windows 安装包是否存在；新预发布版本可能先出现在 npm/GitHub，安装包稍后才发布，此时页面说明原因并禁用下载。
 
 ## 开发
 

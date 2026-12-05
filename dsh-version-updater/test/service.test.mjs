@@ -7,6 +7,7 @@ const NPM_URL = 'registry.npmjs.org';
 const GITHUB_URL = 'api.github.com';
 const STABLE_URL = 'stable.yml';
 const NIGHTLY_URL = 'nightly.yml';
+const INSTALLER_URL = 'deepseek-harness-';
 
 const NPM_BODY = {
   'dist-tags': { latest: '0.2.2-rc.5', alpha: '0.2.3-alpha.3' },
@@ -118,6 +119,29 @@ test('check aggregates npm, GitHub and both desktop channels without downloading
   assert.equal(downloads.length, 0);
   assert.equal(verifications.length, 0);
   assert.equal(published.at(-1).status, 'ok');
+});
+
+test('a release without a published Windows installer is reported and never downloaded', async () => {
+  const { updater, downloads } = newUpdater({
+    routes: defaultRoutes({ [INSTALLER_URL]: () => new Response(null, { status: 404 }) }),
+  });
+  const checked = await updater.check({});
+  assert.equal(checked.installerAvailable, false);
+  assert.ok(checked.notes.includes('installer-missing'));
+  const state = await updater.install({ version: '0.2.3-alpha.3' });
+  assert.equal(state.status, 'error');
+  assert.equal(state.error.code, 'installer-missing');
+  assert.match(state.error.message, /尚未发布 0\.2\.3-alpha\.3 的 Windows 安装包/);
+  assert.equal(downloads.length, 0, 'a missing build must not start a download');
+});
+
+test('an available installer probes clean and keeps the download action usable', async () => {
+  const { updater } = newUpdater({
+    routes: defaultRoutes({ [INSTALLER_URL]: () => new Response(null, { status: 200 }) }),
+  });
+  const state = await updater.check({});
+  assert.equal(state.installerAvailable, true);
+  assert.equal(state.notes.includes('installer-missing'), false);
 });
 
 test('a failing GitHub request keeps the npm result and records a readable note', async () => {

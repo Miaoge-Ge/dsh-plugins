@@ -43,6 +43,7 @@
     "readOnly": "Settings are read-only. Versions remain visible, but changes cannot be saved now.",
     "footer": "Installers come from the official download host and are checked for a valid Authenticode signature and the running application's publisher before they are reported as installable.",
     "releases": "GitHub Releases",
+    "installerMissing": "The official Windows installer for this version has not been published yet, so downloading is unavailable. Wait for the desktop channel to catch up, or check the release notes.",
     "error.network": "Network request failed",
     "error.rate-limited": "The request was rate limited",
     "error.not-found": "The endpoint returned 404",
@@ -57,6 +58,7 @@
     "error.size": "The installer size differs from the official manifest",
     "error.no-update": "This version is already the latest",
     "error.no-version": "No installable version is available",
+    "error.installer-missing": "This version has no Windows installer yet",
     "error.unknown": "Unknown error",
     "note.github-rate-limited": "GitHub Releases was rate limited; the release date and notes link may come from the npm record.",
     "note.github-unavailable": "GitHub Releases could not be read; the release date and notes link may come from the npm record.",
@@ -66,6 +68,7 @@
     "note.nightly-feed-unavailable": "The development channel manifest is temporarily unavailable.",
     "note.stable-feed-invalid": "The stable channel manifest could not be parsed.",
     "note.nightly-feed-invalid": "The development channel manifest could not be parsed.",
-    "note.prerelease-only": "Only prerelease versions are published; enable Include prereleases to update."
+    "note.prerelease-only": "Only prerelease versions are published; enable Include prereleases to update.",
+    "note.installer-missing": "No official Windows installer exists for this version yet; it will become downloadable once the desktop channel catches up."
   }
 }

@@ -40,6 +40,7 @@ window.__ModuleLoader__.load({
         'npm-rate-limited', 'npm-unavailable',
         'stable-feed-unavailable', 'nightly-feed-unavailable',
         'stable-feed-invalid', 'nightly-feed-invalid', 'prerelease-only',
+        'installer-missing',
       ];
       return known.includes(note) ? t(`note.${note}`) : String(note);
     }
@@ -220,6 +221,9 @@ window.__ModuleLoader__.load({
           cell(t('channelNightly'), state.channels?.nightly ?? DASH),
           cell(t('published'), dateText(state.publishedAt)),
           cell(t('checkedAt'), state.checkedAt ? clockText(state.checkedAt) : t('never'))),
+        state.installerAvailable === false && updateAvailable
+          ? h('p', { className: 'vu-note is-warn' }, t('installerMissing'))
+          : null,
         state.releaseUrl
           ? h('p', { className: 'vu-link-line' },
             h('span', null, t('releaseNotes')),
@@ -244,7 +248,7 @@ window.__ModuleLoader__.load({
             onClick: () => { void act('check', `${BASE}/check`); },
           }, busy && !installing ? t('checking') : t('check')),
           h('button', {
-            type: 'button', className: 'vu-button', disabled: !writable || busy || !updateAvailable || !canDownload,
+            type: 'button', className: 'vu-button', disabled: !writable || busy || !updateAvailable || !canDownload || state.installerAvailable === false,
             onClick: () => { void act('install', `${BASE}/install${state.latest ? `?version=${encodeURIComponent(state.latest)}` : ''}`); },
           }, installing ? t('installing') : t('install'))),
 

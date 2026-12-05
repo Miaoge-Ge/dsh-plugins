@@ -316,6 +316,7 @@ const ERROR_LABELS = {
   size: '安装包大小与官方清单不符',
   'no-update': '当前已是最新版本',
   'no-version': '没有可安装的版本',
+  'installer-missing': '该版本尚未提供 Windows 安装包',
   unknown: '未知错误',
 };
 
@@ -339,6 +340,18 @@ function releaseDateText(publishedAt) {
   return publishedAt.slice(0, 10);
 }
 
+const NOTE_TEXT = {
+  'github-rate-limited': 'GitHub Releases 查询被限流',
+  'github-unavailable': 'GitHub Releases 查询失败',
+  'npm-rate-limited': 'npm 版本列表查询被限流',
+  'npm-unavailable': 'npm 版本列表不可访问',
+  'stable-feed-unavailable': '稳定渠道清单暂时不可用',
+  'nightly-feed-unavailable': '开发渠道清单暂时不可用',
+  'stable-feed-invalid': '稳定渠道清单格式无法识别',
+  'nightly-feed-invalid': '开发渠道清单格式无法识别',
+  'installer-missing': '该版本还没有官方 Windows 安装包，桌面渠道更新后可下载',
+};
+
 /**
  * Render one check result for a tool or command result.
  * @param {object} state - published updater state.
@@ -356,13 +369,20 @@ export function formatCheckText(state) {
   if (state.status === 'error') {
     lines.push(`状态：检查失败（${errorText(state.error)}）`);
   } else if (state.updateAvailable) {
-    lines.push(`状态：有新版本 ${state.latest}。可在“设置 → DSH 版本”下载并校验 Windows 安装包；本工具不会自动安装。`);
+    if (state.installerAvailable === false) {
+      lines.push(`状态：有新版本 ${state.latest}，但官方尚未发布该版本的 Windows 安装包，暂时无法下载。可等待桌面渠道更新，或先查看发布说明。`);
+    } else {
+      lines.push(`状态：有新版本 ${state.latest}。可在“设置 → DSH 版本”下载并校验 Windows 安装包；本工具不会自动安装。`);
+    }
   } else if (state.latest) {
     lines.push(`状态：已是最新版本（${state.latest}）。`);
   } else {
     lines.push('状态：没有找到可比较的官方版本。');
   }
-  for (const note of Array.isArray(state.notes) ? state.notes : []) lines.push(`提示：${note}`);
+  for (const note of Array.isArray(state.notes) ? state.notes : []) {
+    if (note.startsWith('prerelease-only')) { lines.push(`提示：${note}`); continue; }
+    lines.push(`提示：${NOTE_TEXT[note] ?? note}`);
+  }
   const platform = state.platform;
   if (platform && !platform.canDownload) lines.push(`说明：自动下载安装包仅支持 Windows；当前平台为 ${platform.key}。`);
   return lines.join('\n');

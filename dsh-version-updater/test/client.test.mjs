@@ -280,6 +280,19 @@ test('settings controls write through the settings form, never the request chann
   assert.ok(app.calls.every(call => call.path === 'api/dsh-version-updater/state' || call.path.startsWith('api/dsh-version-updater/')));
 });
 
+test('a version without a published installer explains why download is unavailable', async () => {
+  const { instance, ctx, registrations, setForm, t, react, sandbox } = await setup();
+  setForm(makeForm({}));
+  instance.apply(ctx);
+  const component = registrations.find(entry => entry.options.name === 'settings.section').component;
+  const state = { ...baseState, latest: '0.2.3-alpha.4', updateAvailable: true, installerAvailable: false, notes: ['installer-missing'] };
+  const app = await mount(component, t, react, sandbox, { fetch: async () => Response.json(state) });
+  const buttons = collect(app.tree(), node => node.tag === 'button' && String(node.props.className ?? '').includes('vu-button'));
+  assert.equal(buttons[1].props.disabled, true, 'download must be disabled when no installer exists');
+  assert.ok(app.texts().some(text => text.includes('官方尚未发布这个版本的 Windows 安装包')));
+  assert.ok(app.texts().some(text => text.includes('该版本还没有官方 Windows 安装包')));
+});
+
 test('a read-only snapshot disables the action buttons', async () => {
   const { instance, ctx, registrations, setForm, t, react, sandbox } = await setup();
   setForm(makeForm({}, { writable: false }));

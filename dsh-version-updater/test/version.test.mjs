@@ -178,6 +178,14 @@ test('tool and command text reports versions, channels, errors and next steps', 
   assert.match(upToDate, /已是最新版本/);
   assert.match(upToDate, /仅支持 Windows/);
 
+  const missing = formatCheckText({
+    status: 'ok', current: '0.2.3-alpha.3', latest: '0.2.3-alpha.4', updateAvailable: true,
+    installerAvailable: false, channels: {}, notes: ['installer-missing'], platform: platformSupport('win32'),
+  });
+  assert.match(missing, /官方尚未发布该版本的 Windows 安装包/);
+  assert.doesNotMatch(missing, /可在“设置 → DSH 版本”下载/);
+  assert.match(missing, /提示：该版本还没有官方 Windows 安装包/);
+
   const failed = formatCheckText({
     status: 'error', current: '0.2.3', error: { code: 'rate-limited', message: 'HTTP 403' },
     channels: {}, notes: [], platform: platformSupport('win32'),

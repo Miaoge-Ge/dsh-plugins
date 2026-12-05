@@ -153,6 +153,8 @@ export function createUpdater(options = {}) {
     checkedAt: 0,
     requestId: '',
     installer: null,
+    /** null while unknown; false when the official host has no installer for the target. */
+    installerAvailable: null,
     error: null,
     notes: [],
     platform: platformInfo,
@@ -201,6 +203,38 @@ export function createUpdater(options = {}) {
       promise.then(resolve, error => resolve({ ok: false, error: { code: 'network', message: String(error?.message ?? error) } }))
         .finally(() => clearTimeout(timer));
     });
+
+  /** Resolve one promise within a deadline without inventing a success. */
+  const withDeadline = (promise, ms = 4_000) => new Promise(resolve => {
+    const timer = setTimeout(() => resolve({ ok: false, timedOut: true }), ms);
+    timer.unref?.();
+    promise.then(value => resolve({ ok: true, value }), error => resolve({ ok: false, error }))
+      .finally(() => clearTimeout(timer));
+  });
+
+  /**
+   * Whether the official host actually serves this version's Windows installer.
+   * A missing build is common for a fresh prerelease: the release exists on
+   * npm and GitHub before the desktop installer is published.
+   * @returns {Promise<boolean | null>} false only for a definitive 404/410.
+   */
+  async function probeInstaller(url, signal) {
+    if (typeof url !== 'string' || !/^https:\/\//.test(url) || typeof fetchImpl !== 'function') return null;
+    const result = await withDeadline(fetchImpl(url, { method: 'HEAD', redirect: 'follow', signal }), 5_000);
+    if (!result.ok) return null;
+    const response = result.value;
+    if (response?.ok) return true;
+    return response?.status === 404 || response?.status === 410 ? false : null;
+  }
+
+  /** Publish the probe result for the target installer after a check. */
+  async function attachAvailability(checked, signal) {
+    const available = await probeInstaller(checked.targetInstallerUrl, signal);
+    if (available === null || checked.installerAvailable === available) return checked;
+    const notes = checked.notes.filter(note => note !== 'installer-missing');
+    if (available === false) notes.push('installer-missing');
+    return publish({ installerAvailable: available, notes });
+  }
 
   /** Package version and desktop channel manifests: the fast path a page check waits for. */
   async function fetchPrimary(signal) {
@@ -286,6 +320,7 @@ export function createUpdater(options = {}) {
           releaseUrl: null,
           channels: { stable: null, nightly: null },
           installer: null,
+          installerAvailable: null,
           error: normalizeError(npm.error, 'network'),
           notes,
           requestId,
@@ -309,6 +344,7 @@ export function createUpdater(options = {}) {
           nightly: feeds.nightly?.version ?? null,
         },
         installer: null,
+        installerAvailable: null,
         error: null,
         notes,
         requestId,
@@ -334,6 +370,7 @@ export function createUpdater(options = {}) {
         nightly: feeds.nightly?.version ?? null,
       },
       installer: null,
+      installerAvailable: null,
       error: null,
       notes,
       requestId,
@@ -356,16 +393,19 @@ export function createUpdater(options = {}) {
       void fetchReleases(signal).then(result => {
         const notes = primary.notes.slice();
         if (result.note) notes.push(result.note);
-        composeCheck({ config, current, npm: primary.npm, feeds: primary.feeds,
+        const enriched = composeCheck({ config, current, npm: primary.npm, feeds: primary.feeds,
           releases: result.releases, notes, requestId, trigger });
+        void attachAvailability(enriched, signal);
       }).catch(error => log('release enrichment failed', error));
+      void attachAvailability(first, signal);
       return first;
     }
     const releases = await fetchReleases(signal);
     const notes = primary.notes.slice();
     if (releases.note) notes.push(releases.note);
-    return composeCheck({ config, current, npm: primary.npm, feeds: primary.feeds,
+    const checked = composeCheck({ config, current, npm: primary.npm, feeds: primary.feeds,
       releases: releases.releases, notes, requestId, trigger });
+    return attachAvailability(checked, signal);
   }
 
   async function install({ version, requestId = '', signal } = {}) {
@@ -414,6 +454,25 @@ export function createUpdater(options = {}) {
       ? state.targetInstallerUrl
       : installerUrl(target);
     const expectedSize = state.latest === target ? state.targetSize : null;
+    // A fresh prerelease can exist on npm/GitHub before the official host
+    // publishes its Windows installer; fail with that reason instead of a
+    // confusing HTTP 404 page later.
+    const available = await probeInstaller(url, signal);
+    if (available === false) {
+      return publish({
+        status: 'error',
+        requestId,
+        current,
+        latest: target,
+        updateAvailable: typeof current === 'string' ? compareVersions(target, current) > 0 : true,
+        installerAvailable: false,
+        installer: null,
+        error: {
+          code: 'installer-missing',
+          message: `官方尚未发布 ${target} 的 Windows 安装包；桌面渠道当前为 stable ${state.channels?.stable ?? '未知'}、nightly ${state.channels?.nightly ?? '未知'}`,
+        },
+      });
+    }
     publish({ status: 'downloading', requestId, current, latest: target, error: null });
     let filePath;
     try {
@@ -484,6 +543,7 @@ export function createUpdater(options = {}) {
         productVersion: typeof verification.productVersion === 'string' ? verification.productVersion : null,
         verifiedAt: now(),
       },
+      installerAvailable: true,
     });
   }
 
