@@ -149,7 +149,7 @@ export function createUpdater(options = {}) {
     prerelease: false,
     publishedAt: null,
     releaseUrl: null,
-    channels: { stable: null, nightly: null },
+    channels: { stable: null, develop: null, nightly: null },
     checkedAt: 0,
     requestId: '',
     installer: null,
@@ -238,14 +238,15 @@ export function createUpdater(options = {}) {
 
   /** Package version and desktop channel manifests: the fast path a page check waits for. */
   async function fetchPrimary(signal) {
-    const [npm, stable, nightly] = await Promise.all([
+    const [npm, stable, develop, nightly] = await Promise.all([
       bounded(readJson(fetchImpl, NPM_PACKAGE_URL, { signal })),
       bounded(readText(fetchImpl, feedUrl('stable'), { signal })),
+      bounded(readText(fetchImpl, feedUrl('develop'), { signal })),
       bounded(readText(fetchImpl, feedUrl('nightly'), { signal })),
     ]);
     const feeds = {};
     const notes = [];
-    for (const [channel, result] of [['stable', stable], ['nightly', nightly]]) {
+    for (const [channel, result] of [['stable', stable], ['develop', develop], ['nightly', nightly]]) {
       if (!result.ok) {
         notes.push(`${channel}-feed-unavailable`);
         continue;
@@ -318,7 +319,7 @@ export function createUpdater(options = {}) {
           prerelease: false,
           publishedAt: null,
           releaseUrl: null,
-          channels: { stable: null, nightly: null },
+          channels: { stable: null, develop: null, nightly: null },
           installer: null,
           installerAvailable: null,
           error: normalizeError(npm.error, 'network'),
@@ -341,6 +342,7 @@ export function createUpdater(options = {}) {
         releaseUrl: null,
         channels: {
           stable: feeds.stable?.version ?? null,
+          develop: feeds.develop?.version ?? null,
           nightly: feeds.nightly?.version ?? null,
         },
         installer: null,
@@ -367,6 +369,7 @@ export function createUpdater(options = {}) {
       releaseUrl,
       channels: {
         stable: feeds.stable?.version ?? null,
+        develop: feeds.develop?.version ?? null,
         nightly: feeds.nightly?.version ?? null,
       },
       installer: null,
@@ -469,7 +472,7 @@ export function createUpdater(options = {}) {
         installer: null,
         error: {
           code: 'installer-missing',
-          message: `官方尚未发布 ${target} 的 Windows 安装包；桌面渠道当前为 stable ${state.channels?.stable ?? '未知'}、nightly ${state.channels?.nightly ?? '未知'}`,
+          message: `官方尚未发布 ${target} 的 Windows 安装包；桌面渠道当前为 stable ${state.channels?.stable ?? '未知'}、develop ${state.channels?.develop ?? '未知'}、nightly ${state.channels?.nightly ?? '未知'}`,
         },
       });
     }
@@ -557,7 +560,7 @@ export function createUpdater(options = {}) {
         ? 'idle'
         : stored.status,
       installer: stored.installer && typeof stored.installer === 'object' ? stored.installer : null,
-      channels: { stable: null, nightly: null, ...(stored.channels ?? {}) },
+      channels: { stable: null, develop: null, nightly: null, ...(stored.channels ?? {}) },
       notes: Array.isArray(stored.notes) ? stored.notes.slice(0, 8) : [],
       settings: { ...state.settings, ...(stored.settings ?? {}), ...normalizeConfig(readConfig()) },
     };

@@ -161,13 +161,13 @@ test('tool and command text reports versions, channels, errors and next steps', 
   const text = formatCheckText({
     status: 'ok', current: '0.2.2-rc.5', latest: '0.2.3-alpha.3', prerelease: true,
     publishedAt: '2026-11-28T12:36:49Z', releaseUrl: `${GITHUB_RELEASES_PAGE}/tag/dsh-v0.2.3-alpha.3`,
-    channels: { stable: '0.2.2-rc.5', nightly: '0.2.3-alpha.3' },
+    channels: { stable: '0.2.2-rc.5', develop: '0.2.3-alpha.4', nightly: '0.2.3-alpha.3' },
     updateAvailable: true, notes: [], platform: platformSupport('win32'),
   });
   assert.match(text, /当前版本：0\.2\.2-rc\.5/);
   assert.match(text, /最新版本：0\.2\.3-alpha\.3（预发布）/);
   assert.match(text, /发布日期：2026-11-28/);
-  assert.match(text, /stable 0\.2\.2-rc\.5 · nightly 0\.2\.3-alpha\.3/);
+  assert.match(text, /stable 0\.2\.2-rc\.5 · develop 0\.2\.3-alpha\.4 · nightly 0\.2\.3-alpha\.3/);
   assert.match(text, /有新版本/);
   assert.match(text, /不会自动安装/);
 

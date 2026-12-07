@@ -6,6 +6,7 @@ import { installerUrl } from '../src/version.mjs';
 const NPM_URL = 'registry.npmjs.org';
 const GITHUB_URL = 'api.github.com';
 const STABLE_URL = 'stable.yml';
+const DEVELOP_URL = 'develop.yml';
 const NIGHTLY_URL = 'nightly.yml';
 const INSTALLER_URL = 'deepseek-harness-';
 
@@ -71,6 +72,7 @@ function defaultRoutes(overrides = {}) {
     [NPM_URL]: () => jsonResponse(NPM_BODY),
     [GITHUB_URL]: () => jsonResponse(GITHUB_BODY),
     [STABLE_URL]: () => textResponse(STABLE_BODY),
+    [DEVELOP_URL]: () => textResponse(NIGHTLY_BODY),
     [NIGHTLY_URL]: () => textResponse(NIGHTLY_BODY),
     ...overrides,
   };
@@ -112,7 +114,7 @@ test('check aggregates npm, GitHub and both desktop channels without downloading
   assert.equal(state.prerelease, true);
   assert.equal(state.publishedAt, '2026-11-28T12:36:49Z');
   assert.equal(state.releaseUrl, 'https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3');
-  assert.deepEqual(state.channels, { stable: '0.2.2-rc.5', nightly: '0.2.3-alpha.3' });
+  assert.deepEqual(state.channels, { stable: '0.2.2-rc.5', develop: '0.2.3-alpha.3', nightly: '0.2.3-alpha.3' });
   assert.equal(state.checkedAt, 1_700_000_000_000);
   assert.equal(state.error, null);
   assert.deepEqual(state.notes, []);
@@ -144,6 +146,31 @@ test('an available installer probes clean and keeps the download action usable',
   assert.equal(state.notes.includes('installer-missing'), false);
 });
 
+test('the develop channel supplies the installer for its newer build', async () => {
+  const alpha4Feed = `version: 0.2.3-alpha.4
+path: >-
+  https://download.deepseek.com/dsh-desk/bin/win-x64/develop/deepseek-harness-0.2.3-alpha.4-win-x64.exe
+`;
+  const installer = 'https://download.deepseek.com/dsh-desk/bin/win-x64/develop/deepseek-harness-0.2.3-alpha.4-win-x64.exe';
+  const { updater, downloads } = newUpdater({
+    routes: defaultRoutes({
+      [DEVELOP_URL]: () => textResponse(alpha4Feed),
+      [INSTALLER_URL]: url => String(url).includes('develop/')
+        ? new Response(null, { status: 200 })
+        : new Response(null, { status: 404 }),
+    }),
+  });
+  const checked = await updater.check({});
+  assert.equal(checked.latest, '0.2.3-alpha.4');
+  assert.equal(checked.channels.develop, '0.2.3-alpha.4');
+  assert.equal(checked.installerAvailable, true);
+  assert.equal(checked.targetInstallerUrl, installer);
+  const state = await updater.install({ version: '0.2.3-alpha.4' });
+  assert.equal(state.status, 'ready');
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].url, installer);
+});
+
 test('a failing GitHub request keeps the npm result and records a readable note', async () => {
   const { updater } = newUpdater({
     routes: defaultRoutes({
@@ -167,7 +194,7 @@ test('a failing npm request falls back to GitHub and the desktop feeds', async (
   assert.equal(state.latest, '0.2.3-alpha.3');
   assert.ok(state.notes.includes('npm-unavailable'));
   assert.equal(state.current, '0.2.2-rc.5');
-  assert.deepEqual(state.channels, { stable: '0.2.2-rc.5', nightly: '0.2.3-alpha.3' });
+  assert.deepEqual(state.channels, { stable: '0.2.2-rc.5', develop: '0.2.3-alpha.3', nightly: '0.2.3-alpha.3' });
 });
 
 test('every source failing is the only case that reports a network error', async () => {
@@ -176,6 +203,7 @@ test('every source failing is the only case that reports a network error', async
       [NPM_URL]: () => { throw new TypeError('fetch failed'); },
       [GITHUB_URL]: () => { throw new TypeError('fetch failed'); },
       [STABLE_URL]: () => { throw new TypeError('fetch failed'); },
+      [DEVELOP_URL]: () => { throw new TypeError('fetch failed'); },
       [NIGHTLY_URL]: () => { throw new TypeError('fetch failed'); },
     },
   });
@@ -311,6 +339,6 @@ test('hydrate restores the stored state and never leaves a stale working status'
   assert.equal(state.status, 'idle');
   assert.equal(state.latest, '0.2.3-alpha.3');
   assert.equal(state.installer.path, 'C:\\Temp\\old.exe');
-  assert.deepEqual(state.channels, { stable: null, nightly: null });
+  assert.deepEqual(state.channels, { stable: null, develop: null, nightly: null });
   assert.equal(state.platform.canDownload, true);
 });

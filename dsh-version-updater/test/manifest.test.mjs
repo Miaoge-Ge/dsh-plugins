@@ -10,7 +10,7 @@ const read = path => readFile(new URL(path, root), 'utf8');
 test('the manifest declares the bundle, client half and compatible engines', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@local/dsh-version-updater');
-  assert.equal(manifest.version, '0.1.6');
+  assert.equal(manifest.version, '0.1.7');
   assert.equal(manifest.private, true);
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.2.3-alpha.3');

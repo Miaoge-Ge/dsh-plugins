@@ -126,7 +126,7 @@ const baseState = {
   latest: '0.2.3-alpha.3',
   updateAvailable: false,
   prerelease: true,
-  channels: { stable: '0.2.2-rc.5', nightly: '0.2.2-rc.5' },
+  channels: { stable: '0.2.2-rc.5', develop: '0.2.3-alpha.4', nightly: '0.2.2-rc.5' },
   checkedAt: 1_700_000_000_000,
   publishedAt: '2026-11-28T12:36:49Z',
   releaseUrl: 'https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3',

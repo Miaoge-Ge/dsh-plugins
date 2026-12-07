@@ -110,7 +110,7 @@ export function installerFileName(version) {
 
 /**
  * Channel update feed URL.
- * @param {'stable' | 'nightly'} channel - release channel.
+ * @param {'stable' | 'develop' | 'nightly'} channel - release channel.
  * @returns {string}
  */
 export function feedUrl(channel) {
@@ -346,8 +346,10 @@ const NOTE_TEXT = {
   'npm-rate-limited': 'npm 版本列表查询被限流',
   'npm-unavailable': 'npm 版本列表不可访问',
   'stable-feed-unavailable': '稳定渠道清单暂时不可用',
+  'develop-feed-unavailable': '开发版渠道清单暂时不可用',
   'nightly-feed-unavailable': '开发渠道清单暂时不可用',
   'stable-feed-invalid': '稳定渠道清单格式无法识别',
+  'develop-feed-invalid': '开发版渠道清单格式无法识别',
   'nightly-feed-invalid': '开发渠道清单格式无法识别',
   'installer-missing': '该版本还没有官方 Windows 安装包，桌面渠道更新后可下载',
 };
@@ -364,8 +366,11 @@ export function formatCheckText(state) {
   if (state.publishedAt) lines.push(`发布日期：${releaseDateText(state.publishedAt)}`);
   if (state.releaseUrl) lines.push(`发布说明：${state.releaseUrl}`);
   const stable = state.channels?.stable;
+  const develop = state.channels?.develop;
   const nightly = state.channels?.nightly;
-  if (stable || nightly) lines.push(`桌面渠道：stable ${stable ?? '未知'} · nightly ${nightly ?? '未知'}`);
+  if (stable || develop || nightly) {
+    lines.push(`桌面渠道：stable ${stable ?? '未知'} · develop ${develop ?? '未知'} · nightly ${nightly ?? '未知'}`);
+  }
   if (state.status === 'error') {
     lines.push(`状态：检查失败（${errorText(state.error)}）`);
   } else if (state.updateAvailable) {

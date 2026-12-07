@@ -39,7 +39,8 @@ window.__ModuleLoader__.load({
         'github-rate-limited', 'github-unavailable',
         'npm-rate-limited', 'npm-unavailable',
         'stable-feed-unavailable', 'nightly-feed-unavailable',
-        'stable-feed-invalid', 'nightly-feed-invalid', 'prerelease-only',
+        'develop-feed-unavailable',
+        'stable-feed-invalid', 'nightly-feed-invalid', 'develop-feed-invalid', 'prerelease-only',
         'installer-missing',
       ];
       return known.includes(note) ? t(`note.${note}`) : String(note);
@@ -218,6 +219,7 @@ window.__ModuleLoader__.load({
 
         h('div', { className: 'vu-grid' },
           cell(t('channelStable'), state.channels?.stable ?? DASH),
+          cell(t('channelDevelop'), state.channels?.develop ?? DASH),
           cell(t('channelNightly'), state.channels?.nightly ?? DASH),
           cell(t('published'), dateText(state.publishedAt)),
           cell(t('checkedAt'), state.checkedAt ? clockText(state.checkedAt) : t('never'))),
