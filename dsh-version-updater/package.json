@@ -1,13 +1,13 @@
 {
   "name": "@local/dsh-version-updater",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Check the official DeepSeek Harness release, show channel versions and release notes, and on Windows download and verify the official installer before telling the user to quit DSH and run it.",
   "private": true,
   "type": "module",
   "license": "MIT",
   "engines": {
     "node": ">=20",
-    "dsh": "^0.2.3-alpha.3"
+    "dsh": "^0.2.3-alpha.3 || ^0.3.0-alpha.1"
   },
   "exports": {
     ".": "./index.js",

@@ -230,10 +230,55 @@ function mountLayer(themeService, form, catalog) {
   return () => { disposed = true; unsubscribe(); release?.(); release = undefined; };
 }
 
-    const dictionaries = {"zh":{"meta":{"title":"主题工坊 · Atelier","description":"预览十套明暗主题与 DSH 原生外观，选好后应用到工作区。"},"ui":{"title":"主题工坊","current":"当前主题","native":"DSH 原生","collection":"选择主题预览","preview":"对话样张","previewMode":"样张明暗","follow":"随应用","apply":"应用此主题","makeItYours":"全局外观","appearance":"DSH 明暗模式","signature":"主题设计细节","signatureDescription":"标题字体、圆角和阴影","light":"浅色","dark":"深色","system":"跟随系统","applied":"已应用","saved":"设置已保存。","saving":"正在保存…","saveError":"保存失败。请检查连接或设置写入权限，再试一次。","loading":"正在读取主题设置…","unavailable":"主题设置暂时不可用，请重新打开 Harness。","readOnly":"设置为只读，仍可预览所有主题。","unsupported":"此版本缺少主题图层接口，请升级 DeepSeek Harness 后应用。","previewChat":"工作区对话","previewPrompt":"这个主题怎么写进配置？","previewAnswer":"主题配置","previewInput":"继续对话…"}},"en":{"meta":{"title":"Theme atelier","description":"Preview ten light and dark themes alongside the DSH original, then apply a theme to your workspace."},"ui":{"title":"Theme atelier","current":"Current theme","native":"DSH Original","collection":"Theme to preview","preview":"Conversation preview","previewMode":"Preview lighting","follow":"Follow app","apply":"Apply theme","makeItYours":"Workspace appearance","appearance":"DSH appearance","signature":"Theme details","signatureDescription":"Heading fonts, corners and shadows","light":"Light","dark":"Dark","system":"System","applied":"Applied","saved":"Settings saved.","saving":"Saving…","saveError":"Could not save. Check your connection or write access, then try again.","loading":"Reading theme settings…","unavailable":"Theme settings are unavailable. Reopen Harness to try again.","readOnly":"Settings are read-only. You can still preview every theme.","unsupported":"This version lacks theme layers. Update DeepSeek Harness to apply a theme.","previewChat":"Workspace conversation","previewPrompt":"How do I set this theme in code?","previewAnswer":"Theme configuration","previewInput":"Continue the conversation…"}}};
-    const styles = "/* The settings chrome follows the host. Only the specimen and its palette samples use the candidate theme. */\n.at-page {\n  --at-ink: var(--dsw-alias-label-primary);\n  --at-soft: var(--dsw-alias-label-secondary);\n  --at-line: var(--dsw-alias-border-l1);\n  --at-fill: var(--dsw-alias-bg-layer-1);\n  --at-brand: var(--dsw-alias-brand-primary);\n  box-sizing: border-box; width: 100%; max-width: 960px; margin: 0 auto; padding: clamp(16px, 3vw, 32px);\n  container-type: inline-size; color: var(--at-ink); font: 14px/1.5 var(--dsw-font-family,system-ui,sans-serif);\n}\n.at-page *, .at-page *::before, .at-page *::after { box-sizing: border-box }\n.at-page :where(h1,h2,h3,p,fieldset,legend) { margin: 0; padding: 0 }\n.at-page :where(button,select) { font: inherit; color: inherit }\n.at-page :where(button) { cursor: pointer }\n.at-page :where(button,fieldset):disabled { cursor: default }\n.at-page :focus-visible, .at-chip input:focus-visible + .at-chip-face { outline: 2px solid var(--dsw-focus-ring-color,var(--at-brand)); outline-offset: 2px }\n.at-head { margin-bottom: 24px }\n.at-head h1 { font-size: 24px; line-height: 1.3; font-weight: 650 }\n.at-head p, .at-row p, .at-current, .at-status { color: var(--at-soft); font-size: 13px }\n.at-head p { margin-top: 4px }\n.at-note { padding: 8px 12px; border-left: 3px solid var(--at-brand); background: var(--at-fill); margin-bottom: 14px }\n.at-gallery { display: grid; grid-template-columns: minmax(145px, 1fr) minmax(0, 2.7fr); gap: clamp(16px,3%,32px); align-items: start }\n.at-picker, .at-proof { min-width: 0 }\n.at-rail fieldset { border: 0; min-inline-size: 0 }\n.at-rail legend, .at-select { font-size: 13px; font-weight: 600 }\n.at-rail legend { margin: 0 0 8px 2px }\n.at-chip { display: block; position: relative; cursor: pointer }\n.at-chip input, .at-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }\n.at-chip-face { display: flex; align-items: center; min-height: 33px; padding: 5px 7px; gap: 10px; border: 1px solid transparent; border-radius: var(--dsw-radius-sm,5px) }\n.at-chip-face:hover { background: var(--dsw-alias-interactive-bg-hover) }\n.at-chip input:checked + .at-chip-face { background: var(--at-fill); border-color: var(--dsw-alias-border-l2,var(--at-line)); font-weight: 650 }\n.at-chip input:disabled + .at-chip-face { cursor: default }\n.at-swatch { flex: none; width: 28px; height: 19px; border: 1px solid var(--at-line); border-radius: 3px; background: linear-gradient(105deg,var(--sample-bg) 38%,var(--sample-soft) 38% 65%,var(--sample-ink) 65%) }\n.at-chip-name { font-size: 13px; overflow-wrap: anywhere }\n.at-chip-check { margin-inline-start: auto; display: inline-flex; align-items: center; color: var(--at-soft) }\n.at-select { display: none }\n.at-select select { display: block; max-width: 100%; width: 100%; margin-top: 4px; min-height: 38px; padding: 6px 10px; background: var(--at-fill); border: 1px solid var(--dsw-alias-border-l2,var(--at-line)); border-radius: var(--dsw-radius-sm,5px) }\n.at-proof-head { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 10px }\n.at-proof-head h2 { font-size: 20px; font-weight: 640; overflow-wrap: anywhere }\n.at-preview-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--at-soft); font-size: 12px }\n.at-specimen { color: var(--pv-text); background: var(--pv-bg); border: 1px solid var(--pv-line); border-radius: var(--pv-rad); overflow: hidden }\n.at-preview-bar { display: flex; align-items: center; gap: 8px; padding: 11px 20px; color: var(--pv-text); background: var(--pv-sidebar); border-bottom: 1px solid var(--pv-line); font-size: 13px; font-weight: 600 }\n.at-preview-bar svg { color: var(--pv-accent) }\n.at-preview-body { display: flex; flex-direction: column; gap: 18px; padding: clamp(15px,4cqi,32px) }\n.at-prompt { align-self: flex-end; max-width: 90%; padding: 7px 12px; border-radius: var(--pv-rad); background: var(--pv-soft); font-size: 13px }\n.at-response { display: grid; gap: 6px; background: var(--pv-surface); padding: 14px; border-radius: var(--pv-rad); overflow-wrap: anywhere }\n.at-response strong { font-family: var(--pv-font); font-size: clamp(18px,3cqi,24px); line-height: 1.35 }\n.at-response p { font-size: 14px }\n.at-response code { display: block; padding: 10px 12px; margin-top: 4px; border-inline-start: 3px solid var(--pv-accent); background: var(--pv-code); color: var(--pv-text); font: 13px/1.5 var(--ds-font-family-code,var(--dsh-font-family-code,monospace)) }\n.at-response code b { color: var(--pv-accent) }\n.at-response code span { color: var(--pv-muted) }\n.at-composer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: var(--pv-rad); border: 1px solid var(--pv-line); background: var(--pv-input); color: var(--pv-muted); font-size: 13px }\n.at-composer span { display: grid; place-items: center; flex: none; width: 25px; height: 25px; background: var(--pv-accent); color: var(--pv-on-accent); border-radius: var(--pv-rad); font-weight: 700 }\n.at-apply-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px }\n.at-current b { color: var(--at-ink) }\n.at-apply { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--dsw-radius-sm,5px); border: 1px solid transparent; background: var(--at-ink); color: var(--dsw-alias-bg-base); font-weight: 600 }\n.at-apply:hover:enabled { text-decoration: underline; text-underline-offset: 3px }\n.at-apply:disabled { background: var(--at-fill); color: var(--at-soft); border-color: var(--at-line) }\n.at-status { min-height: 1.5em; margin: 6px 0 12px; text-align: end }\n.at-status[role=alert], .at-note[role=alert] { color: var(--dsw-alias-state-error-primary) }\n.at-settings { border-top: 1px solid var(--at-line); padding-top: 14px }\n.at-settings h2 { font-size: 16px }\n.at-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--at-line) }\n.at-row h3 { font-size: 14px; font-weight: 600 }\n.at-row p { max-width: 55ch; margin-top: 2px }\n.at-segment { display: inline-flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--at-line); border-radius: var(--dsw-radius-sm,5px); padding: 2px; color: var(--at-ink) }\n.at-segment button { border: 1px solid transparent; background: transparent; border-radius: var(--dsw-radius-sm,4px); padding: 4px 8px; font-size: 12px }\n.at-segment [aria-pressed=true] { background: var(--at-fill); border-color: var(--dsw-alias-border-l2,var(--at-line)); font-weight: 650 }\n.at-segment button:disabled, .at-switch:disabled { opacity: .6 }\n.at-switch { flex: none; display: flex; align-items: center; height: 24px; width: 40px; padding: 3px; border: 1px solid var(--dsw-alias-border-l2,var(--at-line)); border-radius: 20px; background: var(--at-fill) }\n.at-switch span { height: 16px; width: 16px; border-radius: 50%; background: var(--at-soft) }\n.at-switch[aria-checked=true] { background: var(--at-ink); justify-content: flex-end }\n.at-switch[aria-checked=true] span { background: var(--dsw-alias-bg-base) }\n@container (max-width: 600px) {\n  .at-gallery { grid-template-columns: minmax(0,1fr); gap: 16px }\n  .at-select { display: block }\n  .at-rail { display: none }\n}\n@container (max-width: 350px) {\n  .at-proof-head, .at-row { align-items: flex-start; flex-direction: column }\n  .at-preview-body { gap: 12px }\n}\n@media (prefers-reduced-motion: no-preference) { .at-chip-face { transition: background-color .12s ease } }\n@media (forced-colors: active) {\n  .at-chip input:checked + .at-chip-face, .at-segment [aria-pressed=true] { outline: 1px solid Highlight }\n  .at-switch span, .at-chip-check { color: CanvasText; border: 1px solid ButtonText }\n}\n";
+    const dictionaries = {"zh":{"meta":{"title":"主题工坊","description":"在同一工作区预览原生外观和十套主题的明暗配色，选好后再应用。"},"ui":{"title":"主题工坊","back":"返回当前主题：{name}","native":"DSH 原生","collection":"主题色样","preview":"工作区预览","previewMode":"预览","follow":"随应用","apply":"应用主题","makeItYours":"全局设置","appearance":"应用外观","signature":"标题字体、圆角与阴影","light":"浅色","dark":"深色","system":"跟随系统","applied":"已应用","saved":"设置已保存。","saving":"正在保存…","saveError":"保存失败。请检查连接或设置写入权限，再试一次。","loading":"正在读取主题设置…","unavailable":"主题设置暂时不可用，请重新打开 Harness。","readOnly":"设置为只读，仍可预览所有主题。","unsupported":"此版本缺少主题图层接口，请升级 DeepSeek Harness 后应用。","previewProject":"工作区","previewSession":"启动项目","previewOther":"调整布局","previewNotes":"整理文档","previewPrompt":"怎么运行这个项目？","previewAnswer":"本地启动","previewInput":"继续对话"}},"en":{"meta":{"title":"Theme atelier","description":"Preview ten light and dark themes alongside the DSH original, then apply a theme to your workspace."},"ui":{"title":"Theme atelier","back":"Back to the active theme: {name}","native":"DSH Original","collection":"Theme swatches","preview":"Workspace preview","previewMode":"Preview","follow":"Follow app","apply":"Apply theme","makeItYours":"App settings","appearance":"App appearance","signature":"Heading fonts, corners and shadows","light":"Light","dark":"Dark","system":"System","applied":"Applied","saved":"Settings saved.","saving":"Saving…","saveError":"Could not save. Check your connection or write access, then try again.","loading":"Reading theme settings…","unavailable":"Theme settings are unavailable. Reopen Harness to try again.","readOnly":"Settings are read-only. You can still preview every theme.","unsupported":"This version lacks theme layers. Update DeepSeek Harness to apply a theme.","previewProject":"Workspace","previewSession":"Run project","previewOther":"Edit layout","previewNotes":"Update docs","previewPrompt":"How do I run this project?","previewAnswer":"Run locally","previewInput":"Reply"}}};
+    const styles = "/* Host controls stay in the applied theme. Candidate colors live only in the prints and specimen. */\n.at-page {\n  --at-ink: var(--dsw-alias-label-primary);\n  --at-muted: var(--dsw-alias-label-secondary);\n  --at-base: var(--dsw-alias-bg-base);\n  --at-line: var(--dsw-alias-border-l1);\n  --at-soft: color-mix(in srgb, var(--at-ink) 5%, transparent);\n  --at-strong: color-mix(in srgb, var(--at-ink) 12%, transparent);\n  --at-focus: var(--dsw-focus-ring-color, var(--at-ink));\n  box-sizing: border-box;\n  container-type: inline-size;\n  width: 100%; max-width: 820px; margin-inline: auto; padding: 24px clamp(16px, 3vw, 28px) 16px;\n  color: var(--at-ink); font: 14px/1.45 var(--dsw-font-family, system-ui, sans-serif); letter-spacing: 0;\n}\n.at-page *, .at-page *::before, .at-page *::after { box-sizing: border-box }\n.at-page :where(h1, h2, h3, p, form, fieldset, legend) { margin: 0; padding: 0; border: 0 }\n.at-page button {\n  appearance: none; display: inline-flex; justify-content: center; align-items: center;\n  padding: 0; gap: 6px; border: 0; border-radius: 6px; background: none; color: inherit;\n  font: inherit; letter-spacing: 0; cursor: pointer; white-space: nowrap;\n}\n.at-page button:disabled { cursor: default }\n.at-page button:focus-visible { outline: 2px solid var(--at-focus); outline-offset: 2px }\n.at-page svg { flex: none; display: block }\n.at-page .at-sr, .at-chip input { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }\n.at-head, .at-caption, .at-row { display: flex; align-items: center; justify-content: space-between; gap: 10px }\n.at-head { margin-block-end: 16px; flex-wrap: wrap }\n.at-head h1 { font-size: 21px; font-weight: 650; line-height: 1.35 }\n.at-lighting { display: flex; align-items: center; gap: 10px; color: var(--at-muted); font-size: 13px }\n.at-note { margin: 10px 0; font-size: 13px; color: var(--at-muted); overflow-wrap: anywhere }\n.at-note[role=alert] { color: var(--dsw-alias-state-error-primary) }\n\n/* A self-contained workspace miniature. It is an image, not another set of controls. */\n.at-specimen {\n  position: relative; isolation: isolate; overflow: hidden; display: grid; place-items: center;\n  padding: clamp(17px, 4cqi, 26px) 0; border-radius: 8px; color: var(--pv-text);\n  user-select: none; font-size: 11px; line-height: 1.4;\n}\n.at-print { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }\n.at-window {\n  position: relative; display: grid; grid-template-columns: 27% minmax(0, 1fr);\n  width: min(78%, 500px); min-height: 172px; overflow: hidden; border-radius: 8px;\n  background: var(--pv-bg); box-shadow: 0 9px 22px color-mix(in srgb, var(--pv-depth) 22%, transparent), 0 0 0 1px var(--pv-line);\n}\n.at-sidebar { display: flex; flex-direction: column; gap: 3px; padding: 12px 7px; background: var(--pv-sidebar) }\n.at-window-tools { display: flex; justify-content: space-between; margin: 1px 6px 10px; color: var(--pv-muted) }\n.at-sidebar > span { padding: 4px 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }\n.at-project { display: flex; align-items: center; gap: 5px; font-weight: 600 }\n.at-session { color: var(--pv-accent); background: var(--pv-soft); border-radius: var(--pv-rad); font-weight: 600 }\n.at-conversation { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; padding: 14px 6% }\n.at-prompt { align-self: flex-end; padding: 5px 9px; background: var(--pv-soft); border-radius: var(--pv-rad); overflow-wrap: anywhere }\n.at-response { display: grid; gap: 6px; min-width: 0 }\n.at-response strong { font-family: var(--pv-font, inherit); font-size: 14px; line-height: 1.3; font-weight: var(--pv-weight) }\n.at-response code {\n  display: block; padding: 7px 10px; border-radius: var(--pv-rad); background: var(--pv-code); color: var(--pv-text);\n  font: 12px/1.4 var(--ds-font-family-code, var(--dsh-font-family-code, monospace)); overflow-wrap: anywhere;\n}\n.at-response code svg { display: inline-block; vertical-align: -2px; margin-inline-end: 7px; color: var(--pv-muted) }\n.at-response code b { color: var(--pv-accent); font-weight: 600 }\n.at-composer {\n  display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border: 1px solid var(--pv-line);\n  background: var(--pv-input); color: var(--pv-muted); border-radius: calc(var(--pv-rad) + 3px); box-shadow: var(--pv-shadow);\n}\n.at-composer span { margin-inline-start: auto; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--pv-accent); color: var(--pv-on-accent) }\n\n.at-caption { margin: 13px 0 16px; min-height: 32px; gap: 8px }\n.at-caption h2 { margin-inline-end: auto; font-size: 16px; line-height: 1.35; font-weight: 620; overflow-wrap: anywhere }\n.at-page .at-back { width: 32px; height: 32px; color: var(--at-muted); flex: none }\n.at-back:hover:enabled { background: var(--at-soft); color: var(--at-ink) }\n.at-page .at-apply { height: 32px; padding-inline: 14px; font-size: 13px; font-weight: 550; background: var(--at-ink); color: var(--at-base) }\n.at-apply:enabled:hover { opacity: .87 }\n.at-apply:disabled { opacity: .55 }\n.at-apply[data-applied=true] { padding-inline: 0; background: none; color: var(--at-muted); opacity: 1; font-weight: 450 }\n\n/* A double-width first print keeps the original palette easy to find. */\n.at-picker fieldset { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; min-inline-size: 0 }\n.at-chip { position: relative; display: grid; align-content: start; justify-items: center; gap: 7px; cursor: pointer; min-width: 0 }\n.at-chip:first-of-type { grid-column: span 2 }\n.at-picker fieldset:disabled .at-chip { cursor: default }\n.at-swatch { position: relative; display: block; width: 100%; height: clamp(38px, 8cqi, 54px); border-radius: 6px }\n.at-swatch .at-print { border-radius: inherit }\n.at-swatch::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--at-soft); border-radius: inherit }\n.at-chip-name { color: var(--at-muted); font-size: 12px; line-height: 17px; text-align: center; overflow-wrap: anywhere; max-width: 100% }\n.at-chip:hover .at-chip-name, .at-chip input:checked ~ .at-chip-name { color: var(--at-ink) }\n.at-chip input:checked ~ .at-chip-name { font-weight: 650 }\n.at-chip:hover .at-swatch { outline: 1px solid var(--at-strong); outline-offset: 2px }\n.at-chip input:checked + .at-swatch { outline: 2px solid var(--at-ink); outline-offset: 2px }\n.at-chip input:focus-visible + .at-swatch { outline: 2px dashed var(--at-focus); outline-offset: 3px }\n.at-check { position: absolute; right: 5px; top: 5px; width: 17px; height: 17px; display: grid; place-items: center;\n  border-radius: 50%; background: var(--at-base); color: var(--at-ink); box-shadow: 0 0 0 1px var(--at-strong) }\n\n.at-settings { margin-top: 20px; border-top: 1px solid var(--at-line) }\n.at-row { padding: 12px 0; min-height: 50px }\n.at-row + .at-row { border-top: 1px solid var(--at-line) }\n.at-row h3 { display: flex; gap: 9px; align-items: center; font-size: 14px; font-weight: 500; overflow-wrap: anywhere }\n.at-row h3 svg { color: var(--at-muted) }\n.at-segment { display: inline-flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--at-soft) }\n.at-segment button { height: 26px; padding: 0 9px; font-size: 12px; color: var(--at-muted); border-radius: 5px }\n.at-lighting button { width: 32px; padding: 0 }\n.at-segment button:hover:enabled { color: var(--at-ink) }\n.at-segment button[aria-pressed=true] { color: var(--at-ink); background: var(--dsw-alias-bg-layer-1); box-shadow: 0 1px 3px var(--at-strong), 0 0 0 1px var(--at-soft); font-weight: 600 }\n.at-segment button:disabled, .at-switch:disabled { opacity: .55 }\n.at-page .at-switch { flex: none; justify-content: flex-start; height: 22px; width: 38px; padding: 3px; border-radius: 15px; background: color-mix(in srgb, var(--at-ink) 35%, transparent) }\n.at-switch span { width: 16px; height: 16px; border-radius: 50%; background: var(--at-base) }\n.at-switch[aria-checked=true] { background: var(--at-ink) }\n.at-switch[aria-checked=true] span { transform: translateX(16px) }\n\n@container (max-width: 425px) {\n  .at-picker fieldset { grid-template-columns: repeat(4, minmax(0, 1fr)) }\n  .at-window { width: 86%; grid-template-columns: 30% minmax(0, 1fr) }\n  .at-settings .at-row:first-child { flex-wrap: wrap }\n  .at-segment button { padding-inline: 7px }\n}\n@container (max-width: 350px) {\n  .at-window { grid-template-columns: 36px minmax(0, 1fr) }\n  .at-sidebar { align-items: center; padding-inline: 0 }\n  .at-sidebar > span { display: none }\n  .at-window-tools { flex-direction: column; gap: 16px }\n  .at-caption { flex-wrap: wrap }\n  .at-head h1 { font-size: 18px }\n  .at-segment { flex-wrap: wrap }\n}\n@container (max-width: 265px) {\n  .at-picker fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)) }\n  .at-sidebar { display: none }\n  .at-window { grid-template-columns: minmax(0, 1fr) }\n}\n@media (prefers-reduced-motion: no-preference) {\n  .at-switch span { transition: transform .15s ease-out }\n  .at-swatch { transition: transform .14s ease-out }\n  .at-picker fieldset:not(:disabled) .at-chip:hover input:not(:checked) + .at-swatch { transform: translateY(-2px) }\n}\n@media (forced-colors: active) {\n  .at-chip input:checked + .at-swatch, .at-segment [aria-pressed=true], .at-switch { outline: 2px solid Highlight }\n  .at-switch span, .at-check { border: 1px solid ButtonText }\n  .at-chip input:checked ~ .at-chip-name { text-decoration: underline }\n}\n";
+    /* Lucide icons
+ISC License
 
-    const SERIF = '"Sitka Display", "Palatino Linotype", "Book Antiqua", Charter, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", SimSun, serif';
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+    const icons = {"SwatchBook":[["path",{"d":"M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"}],["path",{"d":"M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7"}],["path",{"d":"M7 17h.01"}],["path",{"d":"m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8"}]],"Check":[["path",{"d":"M20 6 9 17l-5-5"}]],"Monitor":[["rect",{"width":"20","height":"14","x":"2","y":"3","rx":"2"}],["line",{"x1":"8","x2":"16","y1":"21","y2":"21"}],["line",{"x1":"12","x2":"12","y1":"17","y2":"21"}]],"Sun":[["circle",{"cx":"12","cy":"12","r":"4"}],["path",{"d":"M12 2v2"}],["path",{"d":"M12 20v2"}],["path",{"d":"m4.93 4.93 1.41 1.41"}],["path",{"d":"m17.66 17.66 1.41 1.41"}],["path",{"d":"M2 12h2"}],["path",{"d":"M20 12h2"}],["path",{"d":"m6.34 17.66-1.41 1.41"}],["path",{"d":"m19.07 4.93-1.41 1.41"}]],"Moon":[["path",{"d":"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"}]],"SunMoon":[["path",{"d":"M12 2v2"}],["path",{"d":"M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"}],["path",{"d":"M16 12a4 4 0 0 0-4-4"}],["path",{"d":"m19 5-1.256 1.256"}],["path",{"d":"M20 12h2"}]],"PanelLeft":[["rect",{"width":"18","height":"18","x":"3","y":"3","rx":"2"}],["path",{"d":"M9 3v18"}]],"SquarePen":[["path",{"d":"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"}],["path",{"d":"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"}]],"Folder":[["path",{"d":"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"}]],"Plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"ArrowUp":[["path",{"d":"m5 12 7-7 7 7"}],["path",{"d":"M12 19V5"}]],"RotateCcw":[["path",{"d":"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"}],["path",{"d":"M3 3v5h5"}]],"Terminal":[["path",{"d":"M12 19h8"}],["path",{"d":"m4 17 6-6-6-6"}]],"CaseSensitive":[["path",{"d":"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"}],["path",{"d":"M22 9v7"}],["path",{"d":"M3.304 13h6.392"}],["circle",{"cx":"18.5","cy":"12.5","r":"3.5"}]]};
+
 
     // Native is a selectable choice like every theme, so the panel needs a
     // representative palette for its preview. It follows the host's default
@@ -245,7 +290,7 @@ function mountLayer(themeService, form, catalog) {
       radii: [4, 6, 8, 10, 12, 14],
       light: {
         bg: '#ffffff', sidebar: '#f5f6f8', surface: '#ffffff', raised: '#ffffff',
-        text: '#1f2329', muted: '#5c6370', accent: '#4176e6', line: '#e4e7ec',
+        text: '#1f2329', muted: '#5c6370', accent: '#315fd0', line: '#e4e7ec',
         soft: '#f0f2f5', code: '#f7f8fa', onAccent: '#ffffff',
       },
       dark: {
@@ -255,14 +300,14 @@ function mountLayer(themeService, form, catalog) {
       },
     };
 
-    function PaletteMark({ size = 18 }) {
-      return h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', 'aria-hidden': true },
-        h('path', { d: 'M4 19 10 5h4l6 14h-5l-1.4-4H9.4L8 19z', fill: 'currentColor' }));
+    function Icon({ name, size = 16, weight = 1.8 }) {
+      return h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
+        strokeWidth: weight, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false },
+      icons[name].map(([type, properties], key) => h(type, { ...properties, key })));
     }
 
-    function CheckMark() {
-      return h('svg', { viewBox: '0 0 12 12', width: 10, height: 10, fill: 'none', 'aria-hidden': true },
-        h('path', { d: 'M2.2 6.2 4.8 8.8 9.8 3.4', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+    function PaletteMark({ size = 18 }) {
+      return h(Icon, { name: 'SwatchBook', size });
     }
 
     function previewStyle(palette, theme, scheme, signature) {
@@ -270,9 +315,7 @@ function mountLayer(themeService, form, catalog) {
       return {
         '--pv-bg': palette.bg,
         '--pv-sidebar': details?.['--dsw-specific-sidebar-fill']?.[scheme] ?? palette.sidebar,
-        '--pv-surface': details?.['--dsw-alias-card-fill']?.[scheme] ?? palette.surface,
         '--pv-input': details?.['--dsw-specific-input-major']?.[scheme] ?? palette.surface,
-        '--pv-raised': palette.raised,
         '--pv-text': palette.text,
         '--pv-muted': palette.muted,
         '--pv-accent': palette.accent,
@@ -280,8 +323,11 @@ function mountLayer(themeService, form, catalog) {
         '--pv-line': details?.['--dsw-alias-border-l1']?.[scheme] ?? palette.line,
         '--pv-soft': palette.soft,
         '--pv-code': palette.code,
-        '--pv-rad': signature ? `${Math.min(theme.radii[2], 26)}px` : '7px',
-        '--pv-font': signature && ['editorial', 'organic', 'botanical', 'classic'].includes(theme.design) ? SERIF : 'inherit',
+        '--pv-rad': `${Math.min(10, (signature ? theme.radii[2] : 9) * .7)}px`,
+        '--pv-shadow': details?.['--dsw-shadow-lv1']?.[scheme] ?? 'none',
+        '--pv-depth': theme.dark.sidebar,
+        '--pv-font': details?.['--dsw-font-markdown-h2-font-family']?.[scheme] ?? 'inherit',
+        '--pv-weight': details?.['--dsw-font-markdown-h2-font-weight']?.[scheme] ?? '600',
       };
     }
 
@@ -289,16 +335,63 @@ function mountLayer(themeService, form, catalog) {
     const labelOf = (id, t) => t(id === 'native' ? 'native' : `${id}.name`);
     const selectTheme = snapshot => snapshot;
 
+    // Each print uses the same paper, accent and ink as its workspace. The
+    // silhouette stays recognizable at both swatch and preview sizes.
+    const cuts = {
+      native: ['M0 30 C26 89 56 -19 120 19', 'M0 8 C36 68 59 4 120 37', 'M0 28 C35 17 62 90 120 23', 'M0 49 C35 20 62 89 120 39'],
+      minimal: ['M0 46 L88 0 H120', 'M0 58 L103 0 H120', 'M0 25 L68 43 L120 13', 'M0 38 L68 55 L120 27'],
+      editorial: ['M0 29 Q40 46 120 6', 'M0 27 Q63 11 120 35', 'M0 40 Q60 28 120 47', 'M0 57 Q62 37 120 53'],
+      glass: ['M0 4 L120 38', 'M0 20 L120 52', 'M0 59 L76 13 L120 2', 'M0 66 L97 24 L120 19'],
+      organic: ['M0 45 C43 28 50 -11 120 17', 'M0 14 C26 58 76 -2 120 24', 'M0 35 C56 2 64 77 120 22', 'M0 54 C59 19 65 83 120 42'],
+      geometric: ['M0 27 H41 V13 H83 V0 H120', 'M0 53 H32 V37 H76 V20 H120', 'M0 10 H20 V28 H56 V44 H120', 'M0 58 H68 V39 H99 V26 H120'],
+      terminal: ['M0 7 L55 31 L120 12', 'M0 22 L55 42 L120 24', 'M0 37 L54 52 L120 38', 'M0 63 L120 17'],
+      botanical: ['M0 38 Q46 47 81 0 H120', 'M0 42 C63 59 60 2 120 10', 'M0 7 Q47 53 120 33', 'M0 57 Q49 69 120 23'],
+      studio: ['M0 19 Q28 -2 59 20 T120 8', 'M0 46 Q61 -2 120 36', 'M0 16 Q37 61 85 31 L120 12', 'M0 30 Q44 77 120 34'],
+      soft: ['M0 38 C24 -7 62 30 120 8', 'M0 7 Q27 49 66 31 T120 33', 'M0 43 Q28 6 75 40 T120 34', 'M0 58 Q30 29 64 51 T120 39'],
+      classic: ['M0 20 L45 38 L120 0', 'M0 4 L54 31 L120 7', 'M0 23 L59 48 L120 20', 'M0 46 L45 57 L120 33'],
+    };
+
+    function printColors(theme, scheme) {
+      const p = theme[scheme], dark = scheme === 'dark';
+      const paper = p.sidebar, light = theme.dark.accent, ink = theme.light.accent;
+      // The paper and terminal families share indigo ink, but not their surfaces.
+      if (theme.design === 'editorial') {
+        return dark ? [p.raised, p.line, p.bg, p.accent, paper] : [p.bg, paper, p.line, ink, p.text];
+      }
+      if (theme.design === 'terminal') {
+        return dark ? [p.raised, p.line, p.accent, ink, p.code] : [p.sidebar, p.line, p.muted, light, p.text];
+      }
+      return dark
+        ? [mix(paper, light, .19), mix(ink, light, .43), mix(ink, light, .12), mix(ink, paper, .52), paper]
+        : [mix(p.bg, light, .39), mix(paper, light, .75), mix(light, ink, .32), ink, mix(ink, p.text, .58)];
+    }
+
+    function Print({ theme, scheme }) {
+      const colors = printColors(theme, scheme);
+      const layers = theme.id === 'native' ? cuts.native : cuts[theme.design];
+      return h('svg', { className: 'at-print', viewBox: '0 0 120 64', preserveAspectRatio: 'none',
+        'aria-hidden': true, focusable: false },
+        h('rect', { width: 120, height: 64, fill: colors[0] }),
+        layers.map((curve, index) => h('path', { key: index, d: `${curve} V65 H0 Z`, fill: colors[index + 1] })));
+    }
+
     function ThemePreview({ theme, scheme, signature, t }) {
       return h('div', { className: 'at-specimen', style: previewStyle(theme[scheme], theme, scheme, signature),
         role: 'img', 'aria-label': `${t('preview')}, ${labelOf(theme.id, t)}, ${t(scheme)}` },
-        h('div', { className: 'at-preview-bar' }, h(PaletteMark, { size: 14 }), t('previewChat')),
-        h('div', { className: 'at-preview-body' },
-          h('div', { className: 'at-prompt' }, t('previewPrompt')),
-          h('div', { className: 'at-response' },
-            h('strong', null, t('previewAnswer')),
-            h('code', null, h('b', null, 'const'), ' theme = ', h('span', null, `"${theme.id}"`))),
-          h('div', { className: 'at-composer' }, t('previewInput'), h('span', null, '↑'))));
+        h(Print, { theme, scheme }),
+        h('div', { className: 'at-window', 'aria-hidden': true },
+          h('div', { className: 'at-sidebar' },
+            h('div', { className: 'at-window-tools' }, h(Icon, { name: 'PanelLeft', size: 14 }), h(Icon, { name: 'SquarePen', size: 13 })),
+            h('span', { className: 'at-project' }, h(Icon, { name: 'Folder', size: 13 }), t('previewProject')),
+            h('span', { className: 'at-session' }, t('previewSession')),
+            h('span', null, t('previewOther')), h('span', null, t('previewNotes'))),
+          h('div', { className: 'at-conversation' },
+            h('div', { className: 'at-prompt' }, t('previewPrompt')),
+            h('div', { className: 'at-response' },
+              h('strong', null, t('previewAnswer')),
+              h('code', null, h(Icon, { name: 'Terminal', size: 14 }), h('b', null, 'npm'), ' run dev')),
+            h('div', { className: 'at-composer' }, h(Icon, { name: 'Plus', size: 14 }), t('previewInput'),
+              h('span', null, h(Icon, { name: 'ArrowUp', size: 12, weight: 2.5 }))))));
     }
 
     function Picker({ draft, applied, scheme, browse, busy, t }) {
@@ -310,29 +403,29 @@ function mountLayer(themeService, form, catalog) {
         input?.focus();
         browse(id);
       };
-      return h('div', { className: 'at-picker' },
-        h('form', { className: 'at-rail', onSubmit: event => event.preventDefault() },
-          h('fieldset', { disabled: busy },
-            h('legend', null, t('collection')),
-            choices.map(theme => h('label', { key: theme.id, className: 'at-chip' },
+      return h('form', { className: 'at-picker', onSubmit: event => event.preventDefault() },
+        h('fieldset', { disabled: busy },
+          h('legend', { className: 'at-sr' }, t('collection')),
+          choices.map(theme => {
+            const active = theme.id === applied;
+            const name = labelOf(theme.id, t);
+            return h('label', { key: theme.id, className: 'at-chip', title: name },
               h('input', { name: 'atelier-preview', type: 'radio', value: theme.id, checked: theme.id === draft,
+                'aria-label': active ? `${name} (${t('applied')})` : name,
                 onChange: () => browse(theme.id), onKeyDown: browseEdge }),
-              h('span', { className: 'at-chip-face' },
-                h('span', { className: 'at-swatch', 'aria-hidden': true, style: {
-                  '--sample-bg': theme[scheme].bg, '--sample-soft': theme[scheme].soft, '--sample-ink': theme[scheme].accent,
-                } }),
-                h('span', { className: 'at-chip-name' }, labelOf(theme.id, t)),
-                theme.id === applied ? h('span', { className: 'at-chip-check' }, h(CheckMark), h('span', { className: 'at-sr' }, t('applied'))) : null))))),
-        h('label', { className: 'at-select' }, t('collection'),
-          h('select', { value: draft, disabled: busy, onChange: event => browse(event.target.value) },
-            choices.map(theme => h('option', { key: theme.id, value: theme.id },
-              labelOf(theme.id, t) + (theme.id === applied ? ` (${t('applied')})` : ''))))));
+              h('span', { className: 'at-swatch' },
+                h(Print, { theme, scheme }),
+                active ? h('span', { className: 'at-check' }, h(Icon, { name: 'Check', size: 12, weight: 2.8 })) : null),
+              h('span', { className: 'at-chip-name' }, name));
+          })));
     }
 
-    function ModeGroup({ label, modes, value, choose, disabled, t }) {
+    const modeIcons = { follow: 'SunMoon', light: 'Sun', dark: 'Moon', system: 'Monitor' };
+    function ModeGroup({ label, modes, value, choose, disabled, t, compact }) {
       return h('div', { className: 'at-segment', role: 'group', 'aria-label': label },
         modes.map(mode => h('button', { key: mode, type: 'button', 'aria-pressed': value === mode,
-          disabled, onClick: () => choose(mode) }, t(mode))));
+          'aria-label': t(mode), title: t(mode), disabled, onClick: () => choose(mode) },
+        h(Icon, { name: modeIcons[mode], size: 15 }), compact ? null : t(mode))));
     }
 
     function Atelier({ t, useSettings, useTheme, useLegacyTheme, save, setMode, compatible }) {
@@ -342,56 +435,59 @@ function mountLayer(themeService, form, catalog) {
       const applied = choices.find(theme => theme.id === value.theme)?.id ?? 'native';
       const [draft, setDraft] = React.useState(null);
       const [previewMode, setPreviewMode] = React.useState('follow');
-      const [pending, setPending] = React.useState(false);
+      const [pending, setPending] = React.useState('');
       const [message, setMessage] = React.useState('');
       const scheme = current?.active?.colorScheme === 'dark' ? 'dark' : 'light';
       const previewScheme = previewMode === 'follow' ? scheme : previewMode;
       const theme = choices.find(choice => choice.id === (draft ?? applied)) ?? NATIVE;
       const ready = settings.status === 'ready';
-      const locked = pending || !ready || !settings.writable || !compatible;
+      const busy = Boolean(pending);
+      const locked = busy || !ready || !settings.writable || !compatible;
       const alreadyApplied = ready && theme.id === applied;
-      const run = async (operation, onAccepted) => {
+      const backLabel = t('back').replace('{name}', labelOf(applied, t));
+      const run = async (field, operation, onAccepted) => {
         if (locked) return;
-        setPending(true); setMessage('');
+        setPending(field); setMessage('');
         try {
           const accepted = await operation();
           if (accepted) onAccepted?.();
           setMessage(accepted ? 'saved' : 'saveError');
         } catch { setMessage('saveError'); }
-        finally { setPending(false); }
+        finally { setPending(''); }
       };
-      const browse = id => { setDraft(id); setMessage(''); };
-      const feedback = h('p', { className: 'at-status', role: message === 'saveError' ? 'alert' : 'status' },
-        pending ? t('saving') : message ? t(message) : '');
+      const browse = id => { setDraft(id === applied ? null : id); setMessage(''); };
+      const applyTheme = () => !alreadyApplied && run('theme', () => save('theme', theme.id), () => setDraft(null));
       return h('section', { className: 'at-page', 'aria-label': t('title') },
-        h('header', { className: 'at-head' }, h('h1', null, t('title'))),
+        h('header', { className: 'at-head' },
+          h('h1', null, t('title')),
+          h('div', { className: 'at-lighting' }, h('span', null, t('previewMode')),
+            h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode,
+              choose: setPreviewMode, compact: true, t }))),
         !compatible ? h('p', { className: 'at-note', role: 'alert' }, t('unsupported')) : null,
         !ready ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
         ready && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
-        h('div', { className: 'at-gallery' },
-          h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy: pending, t }),
-          h('div', { className: 'at-proof' },
-            h('div', { className: 'at-proof-head' }, h('h2', null, labelOf(theme.id, t)),
-              h('div', { className: 'at-preview-controls' }, h('span', null, t('previewMode')),
-                h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode, choose: setPreviewMode, t }))),
-            h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
-            h('div', { className: 'at-apply-row' },
-              h('p', { className: 'at-current' }, t('current'), ' ', h('b', null, ready ? labelOf(applied, t) : '—')),
-              h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
-                onClick: () => run(() => save('theme', theme.id), () => setDraft(null)) },
-              alreadyApplied ? h(CheckMark) : null, t(alreadyApplied ? 'applied' : 'apply'))))),
-        feedback,
-        h('section', { className: 'at-settings', 'aria-label': t('makeItYours') },
-          h('h2', null, t('makeItYours')),
+        h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
+        h('div', { className: 'at-caption' },
+          h('h2', { 'aria-live': 'polite' }, labelOf(theme.id, t)),
+          ready && !alreadyApplied ? h('button', { type: 'button', className: 'at-back', title: backLabel,
+            'aria-label': backLabel, disabled: busy, onClick: () => browse(applied) }, h(Icon, { name: 'RotateCcw', size: 15 })) : null,
+          h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
+            'data-applied': alreadyApplied, onClick: applyTheme },
+          alreadyApplied ? h(Icon, { name: 'Check', size: 15, weight: 2.2 }) : null,
+          t(pending === 'theme' ? 'saving' : alreadyApplied ? 'applied' : 'apply'))),
+        h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy, t }),
+        message === 'saveError' ? h('p', { className: 'at-note', role: 'alert' }, t(message)) : null,
+        h('span', { role: 'status', className: 'at-sr' }, busy ? t('saving') : message === 'saved' ? t(message) : ''),
+        h('section', { className: 'at-settings', 'aria-label': t('makeItYours'), 'aria-busy': busy },
           h('div', { className: 'at-row' },
-            h('h3', null, t('appearance')),
+            h('h3', null, h(Icon, { name: 'Monitor' }), t('appearance')),
             h(ModeGroup, { label: t('appearance'), modes: ['light', 'dark', 'system'], value: current?.preference,
-              disabled: locked, choose: mode => run(() => setMode(mode)), t })),
+              disabled: locked, choose: mode => run('preference', () => setMode(mode)), t })),
           h('div', { className: 'at-row' },
-            h('div', null, h('h3', null, t('signature')), h('p', null, t('signatureDescription'))),
+            h('h3', null, h(Icon, { name: 'CaseSensitive', size: 18 }), t('signature')),
             h('button', { type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
               'aria-checked': value.signature !== false, disabled: locked,
-              onClick: () => run(() => save('signature', value.signature === false)) }, h('span')))));
+              onClick: () => run('signature', () => save('signature', value.signature === false)) }, h('span')))));
     }
 
     return {

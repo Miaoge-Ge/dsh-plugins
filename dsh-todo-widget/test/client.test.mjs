@@ -9,7 +9,7 @@ const read = path => readFile(new URL(path, root), 'utf8');
 const source = await read('client.js');
 const zh = JSON.parse(await read('locale/zh.json'));
 const en = JSON.parse(await read('locale/en.json'));
-const { dayKeyOf, timeAtDay, clockOf } = await import('../src/model.mjs');
+const { dayKeyOf, shiftDayKey, timeAtDay, clockOf } = await import('../src/model.mjs');
 
 const DOC_KEY = 'dsh.todo-widget.doc.v1';
 
@@ -91,6 +91,16 @@ async function loadWidget({ doc = null, ui = null } = {}) {
   const locales = [];
   const storage = new Map();
   const selected = [];
+  const disposers = [];
+  const listeners = new Map();
+  const intervals = new Set();
+  const events = target => ({
+    addEventListener(type, callback) { listeners.set(`${target}:${type}`, callback); },
+    removeEventListener(type, callback) {
+      const key = `${target}:${type}`;
+      if (listeners.get(key) === callback) listeners.delete(key);
+    },
+  });
   let definition = null;
 
   if (doc !== null) storage.set(DOC_KEY, JSON.stringify(doc));
@@ -100,8 +110,7 @@ async function loadWidget({ doc = null, ui = null } = {}) {
     visibilityState: 'visible',
     createElement: () => ({ dataset: {}, remove() {} }),
     head: { appendChild() {} },
-    addEventListener() {},
-    removeEventListener() {},
+    ...events('document'),
   };
   const window = {
     __ModuleLoader__: { load(candidate) { definition = candidate; } },
@@ -110,10 +119,9 @@ async function loadWidget({ doc = null, ui = null } = {}) {
       setItem: (key, value) => storage.set(key, String(value)),
       removeItem: key => storage.delete(key),
     },
-    addEventListener() {},
-    removeEventListener() {},
-    setInterval: () => 2,
-    clearInterval() {},
+    ...events('window'),
+    setInterval(callback) { intervals.add(callback); return callback; },
+    clearInterval(handle) { intervals.delete(handle); },
     setTimeout: () => 1,
     clearTimeout() {},
   };
@@ -140,6 +148,7 @@ async function loadWidget({ doc = null, ui = null } = {}) {
   plugin.apply({
     effect: callback => {
       const dispose = callback();
+      if (typeof dispose === 'function') disposers.push(dispose);
       return typeof dispose === 'function' ? dispose : () => {};
     },
     locale: {
@@ -162,7 +171,8 @@ async function loadWidget({ doc = null, ui = null } = {}) {
   });
 
   assert.ok(locales[0], 'the locale namespace is registered');
-  return { React, registrations, storage, selected, locales };
+  const unload = () => { for (const dispose of disposers.splice(0).reverse()) dispose(); };
+  return { React, registrations, storage, selected, locales, unload, listeners, intervals };
 }
 
 function seat(registrations, name) {
@@ -184,6 +194,29 @@ test('the page, the sidebar icon, the composer entry and the notice register on 
   assert.equal(seat(registrations, 'conversation.composer.dock').options.id, 'todo-widget');
   assert.equal(seat(registrations, 'shell.overlay').options.id, 'todo-widget.reminder');
   assert.equal(seat(registrations, 'main').options.locale, 'todo.widget');
+});
+
+test('dock and reminder select the same registered panel but request the relevant day', async () => {
+  const yesterday = shiftDayKey(dayKeyOf(Date.now()), -1);
+  const { registrations, selected } = await loadWidget({
+    doc: { v: 1, days: { [yesterday]: [item({ dueAt: timeAtDay(yesterday, '09:00') })] }, settings: { wrapUpEnabled: false } },
+  });
+  const main = seat(registrations, 'main').options;
+  const { focus, clock } = main.inject();
+  render(seat(registrations, 'conversation.composer.dock')).props.onClick();
+  assert.equal(focus.consume(), dayKeyOf(clock.get()));
+  findByClass(render(seat(registrations, 'shell.overlay')), 'tdw-toast-row')[0].props.onClick();
+  assert.equal(focus.consume(), yesterday);
+  assert.deepEqual(selected, [main.key, main.key]);
+});
+
+test('unloading stops the reminder clock and detaches storage and wake listeners', async () => {
+  const { unload, listeners, intervals } = await loadWidget();
+  assert.equal(intervals.size, 1);
+  assert.deepEqual([...listeners.keys()].sort(), ['document:visibilitychange', 'window:focus', 'window:storage']);
+  unload();
+  assert.equal(intervals.size, 0);
+  assert.equal(listeners.size, 0);
 });
 
 test('the page renders today with its empty state', async () => {

@@ -104,7 +104,7 @@ function newUpdater({ routes = defaultRoutes(), ...options } = {}) {
   return { updater, published, downloads, verifications };
 }
 
-test('check aggregates npm, GitHub and both desktop channels without downloading anything', async () => {
+test('check aggregates npm, GitHub and all three desktop channels without downloading anything', async () => {
   const { updater, published, downloads, verifications } = newUpdater();
   const state = await updater.check({});
   assert.equal(state.status, 'ok');
@@ -169,6 +169,40 @@ path: >-
   assert.equal(state.status, 'ready');
   assert.equal(downloads.length, 1);
   assert.equal(downloads[0].url, installer);
+});
+
+test('an explicit 0.3 version before the first check uses the channel URL and its own size', async () => {
+  const version = '0.3.0-rc.1';
+  const stable = installerUrl(version).replace('/win-x64/', '/win-x64/stable/');
+  const develop = installerUrl(version).replace('/win-x64/', '/win-x64/develop/');
+  const { updater, downloads } = newUpdater({
+    currentVersion: async () => '0.3.0-alpha.1',
+    routes: defaultRoutes({
+      [STABLE_URL]: () => textResponse(`version: ${version}\npath: ${stable}\nsize: 311474648`),
+      [DEVELOP_URL]: () => textResponse(`version: ${version}\npath: ${develop}\nsize: 311475512`),
+      [INSTALLER_URL]: url => new Response(null, { status: url === stable ? 200 : 404 }),
+    }),
+  });
+  const state = await updater.install({ version });
+  assert.equal(state.status, 'ready');
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].url, stable);
+  assert.equal(downloads[0].expectedSize, 311474648);
+});
+
+test('matching version numbers do not mix the stable URL with a develop-only size', async () => {
+  const version = '0.3.0-rc.1';
+  const stable = installerUrl(version).replace('/win-x64/', '/win-x64/stable/');
+  const develop = installerUrl(version).replace('/win-x64/', '/win-x64/develop/');
+  const { updater } = newUpdater({
+    routes: defaultRoutes({
+      [STABLE_URL]: () => textResponse(`version: ${version}\npath: ${stable}`),
+      [DEVELOP_URL]: () => textResponse(`version: ${version}\npath: ${develop}\nsize: 311475512`),
+    }),
+  });
+  const checked = await updater.check();
+  assert.equal(checked.targetInstallerUrl, stable);
+  assert.equal(checked.targetSize, null);
 });
 
 test('a failing GitHub request keeps the npm result and records a readable note', async () => {
@@ -325,6 +359,20 @@ test('install refuses a target that is not newer, and reports a missing target',
   const missing = await ahead.install({});
   assert.equal(missing.status, 'error');
   assert.equal(missing.error.code, 'no-update');
+});
+
+test('a pending 0.3 update does not authorize downloading an older target', async () => {
+  const { updater, downloads } = newUpdater({
+    currentVersion: async () => '0.3.0-alpha.1',
+    routes: defaultRoutes({ [DEVELOP_URL]: () => textResponse('version: 0.3.0-rc.1') }),
+  });
+  const checked = await updater.check();
+  assert.equal(checked.updateAvailable, true);
+  const refused = await updater.install({ version: '0.2.3-alpha.4' });
+  assert.equal(refused.error.code, 'no-update');
+  assert.equal(refused.latest, '0.3.0-rc.1');
+  assert.equal(refused.targetInstallerUrl, checked.targetInstallerUrl);
+  assert.equal(downloads.length, 0);
 });
 
 test('hydrate restores the stored state and never leaves a stale working status', () => {

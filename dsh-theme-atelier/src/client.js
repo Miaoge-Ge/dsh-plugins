@@ -8,8 +8,8 @@ window.__ModuleLoader__.load({
     /*__CORE__*/
     /*__LOCALES__*/
     /*__STYLES__*/
+    /*__ICONS__*/
 
-    const SERIF = '"Sitka Display", "Palatino Linotype", "Book Antiqua", Charter, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", SimSun, serif';
 
     // Native is a selectable choice like every theme, so the panel needs a
     // representative palette for its preview. It follows the host's default
@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
       radii: [4, 6, 8, 10, 12, 14],
       light: {
         bg: '#ffffff', sidebar: '#f5f6f8', surface: '#ffffff', raised: '#ffffff',
-        text: '#1f2329', muted: '#5c6370', accent: '#4176e6', line: '#e4e7ec',
+        text: '#1f2329', muted: '#5c6370', accent: '#315fd0', line: '#e4e7ec',
         soft: '#f0f2f5', code: '#f7f8fa', onAccent: '#ffffff',
       },
       dark: {
@@ -31,14 +31,14 @@ window.__ModuleLoader__.load({
       },
     };
 
-    function PaletteMark({ size = 18 }) {
-      return h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', 'aria-hidden': true },
-        h('path', { d: 'M4 19 10 5h4l6 14h-5l-1.4-4H9.4L8 19z', fill: 'currentColor' }));
+    function Icon({ name, size = 16, weight = 1.8 }) {
+      return h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
+        strokeWidth: weight, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false },
+      icons[name].map(([type, properties], key) => h(type, { ...properties, key })));
     }
 
-    function CheckMark() {
-      return h('svg', { viewBox: '0 0 12 12', width: 10, height: 10, fill: 'none', 'aria-hidden': true },
-        h('path', { d: 'M2.2 6.2 4.8 8.8 9.8 3.4', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+    function PaletteMark({ size = 18 }) {
+      return h(Icon, { name: 'SwatchBook', size });
     }
 
     function previewStyle(palette, theme, scheme, signature) {
@@ -46,9 +46,7 @@ window.__ModuleLoader__.load({
       return {
         '--pv-bg': palette.bg,
         '--pv-sidebar': details?.['--dsw-specific-sidebar-fill']?.[scheme] ?? palette.sidebar,
-        '--pv-surface': details?.['--dsw-alias-card-fill']?.[scheme] ?? palette.surface,
         '--pv-input': details?.['--dsw-specific-input-major']?.[scheme] ?? palette.surface,
-        '--pv-raised': palette.raised,
         '--pv-text': palette.text,
         '--pv-muted': palette.muted,
         '--pv-accent': palette.accent,
@@ -56,8 +54,11 @@ window.__ModuleLoader__.load({
         '--pv-line': details?.['--dsw-alias-border-l1']?.[scheme] ?? palette.line,
         '--pv-soft': palette.soft,
         '--pv-code': palette.code,
-        '--pv-rad': signature ? `${Math.min(theme.radii[2], 26)}px` : '7px',
-        '--pv-font': signature && ['editorial', 'organic', 'botanical', 'classic'].includes(theme.design) ? SERIF : 'inherit',
+        '--pv-rad': `${Math.min(10, (signature ? theme.radii[2] : 9) * .7)}px`,
+        '--pv-shadow': details?.['--dsw-shadow-lv1']?.[scheme] ?? 'none',
+        '--pv-depth': theme.dark.sidebar,
+        '--pv-font': details?.['--dsw-font-markdown-h2-font-family']?.[scheme] ?? 'inherit',
+        '--pv-weight': details?.['--dsw-font-markdown-h2-font-weight']?.[scheme] ?? '600',
       };
     }
 
@@ -65,16 +66,63 @@ window.__ModuleLoader__.load({
     const labelOf = (id, t) => t(id === 'native' ? 'native' : `${id}.name`);
     const selectTheme = snapshot => snapshot;
 
+    // Each print uses the same paper, accent and ink as its workspace. The
+    // silhouette stays recognizable at both swatch and preview sizes.
+    const cuts = {
+      native: ['M0 30 C26 89 56 -19 120 19', 'M0 8 C36 68 59 4 120 37', 'M0 28 C35 17 62 90 120 23', 'M0 49 C35 20 62 89 120 39'],
+      minimal: ['M0 46 L88 0 H120', 'M0 58 L103 0 H120', 'M0 25 L68 43 L120 13', 'M0 38 L68 55 L120 27'],
+      editorial: ['M0 29 Q40 46 120 6', 'M0 27 Q63 11 120 35', 'M0 40 Q60 28 120 47', 'M0 57 Q62 37 120 53'],
+      glass: ['M0 4 L120 38', 'M0 20 L120 52', 'M0 59 L76 13 L120 2', 'M0 66 L97 24 L120 19'],
+      organic: ['M0 45 C43 28 50 -11 120 17', 'M0 14 C26 58 76 -2 120 24', 'M0 35 C56 2 64 77 120 22', 'M0 54 C59 19 65 83 120 42'],
+      geometric: ['M0 27 H41 V13 H83 V0 H120', 'M0 53 H32 V37 H76 V20 H120', 'M0 10 H20 V28 H56 V44 H120', 'M0 58 H68 V39 H99 V26 H120'],
+      terminal: ['M0 7 L55 31 L120 12', 'M0 22 L55 42 L120 24', 'M0 37 L54 52 L120 38', 'M0 63 L120 17'],
+      botanical: ['M0 38 Q46 47 81 0 H120', 'M0 42 C63 59 60 2 120 10', 'M0 7 Q47 53 120 33', 'M0 57 Q49 69 120 23'],
+      studio: ['M0 19 Q28 -2 59 20 T120 8', 'M0 46 Q61 -2 120 36', 'M0 16 Q37 61 85 31 L120 12', 'M0 30 Q44 77 120 34'],
+      soft: ['M0 38 C24 -7 62 30 120 8', 'M0 7 Q27 49 66 31 T120 33', 'M0 43 Q28 6 75 40 T120 34', 'M0 58 Q30 29 64 51 T120 39'],
+      classic: ['M0 20 L45 38 L120 0', 'M0 4 L54 31 L120 7', 'M0 23 L59 48 L120 20', 'M0 46 L45 57 L120 33'],
+    };
+
+    function printColors(theme, scheme) {
+      const p = theme[scheme], dark = scheme === 'dark';
+      const paper = p.sidebar, light = theme.dark.accent, ink = theme.light.accent;
+      // The paper and terminal families share indigo ink, but not their surfaces.
+      if (theme.design === 'editorial') {
+        return dark ? [p.raised, p.line, p.bg, p.accent, paper] : [p.bg, paper, p.line, ink, p.text];
+      }
+      if (theme.design === 'terminal') {
+        return dark ? [p.raised, p.line, p.accent, ink, p.code] : [p.sidebar, p.line, p.muted, light, p.text];
+      }
+      return dark
+        ? [mix(paper, light, .19), mix(ink, light, .43), mix(ink, light, .12), mix(ink, paper, .52), paper]
+        : [mix(p.bg, light, .39), mix(paper, light, .75), mix(light, ink, .32), ink, mix(ink, p.text, .58)];
+    }
+
+    function Print({ theme, scheme }) {
+      const colors = printColors(theme, scheme);
+      const layers = theme.id === 'native' ? cuts.native : cuts[theme.design];
+      return h('svg', { className: 'at-print', viewBox: '0 0 120 64', preserveAspectRatio: 'none',
+        'aria-hidden': true, focusable: false },
+        h('rect', { width: 120, height: 64, fill: colors[0] }),
+        layers.map((curve, index) => h('path', { key: index, d: `${curve} V65 H0 Z`, fill: colors[index + 1] })));
+    }
+
     function ThemePreview({ theme, scheme, signature, t }) {
       return h('div', { className: 'at-specimen', style: previewStyle(theme[scheme], theme, scheme, signature),
         role: 'img', 'aria-label': `${t('preview')}, ${labelOf(theme.id, t)}, ${t(scheme)}` },
-        h('div', { className: 'at-preview-bar' }, h(PaletteMark, { size: 14 }), t('previewChat')),
-        h('div', { className: 'at-preview-body' },
-          h('div', { className: 'at-prompt' }, t('previewPrompt')),
-          h('div', { className: 'at-response' },
-            h('strong', null, t('previewAnswer')),
-            h('code', null, h('b', null, 'const'), ' theme = ', h('span', null, `"${theme.id}"`))),
-          h('div', { className: 'at-composer' }, t('previewInput'), h('span', null, '↑'))));
+        h(Print, { theme, scheme }),
+        h('div', { className: 'at-window', 'aria-hidden': true },
+          h('div', { className: 'at-sidebar' },
+            h('div', { className: 'at-window-tools' }, h(Icon, { name: 'PanelLeft', size: 14 }), h(Icon, { name: 'SquarePen', size: 13 })),
+            h('span', { className: 'at-project' }, h(Icon, { name: 'Folder', size: 13 }), t('previewProject')),
+            h('span', { className: 'at-session' }, t('previewSession')),
+            h('span', null, t('previewOther')), h('span', null, t('previewNotes'))),
+          h('div', { className: 'at-conversation' },
+            h('div', { className: 'at-prompt' }, t('previewPrompt')),
+            h('div', { className: 'at-response' },
+              h('strong', null, t('previewAnswer')),
+              h('code', null, h(Icon, { name: 'Terminal', size: 14 }), h('b', null, 'npm'), ' run dev')),
+            h('div', { className: 'at-composer' }, h(Icon, { name: 'Plus', size: 14 }), t('previewInput'),
+              h('span', null, h(Icon, { name: 'ArrowUp', size: 12, weight: 2.5 }))))));
     }
 
     function Picker({ draft, applied, scheme, browse, busy, t }) {
@@ -86,29 +134,29 @@ window.__ModuleLoader__.load({
         input?.focus();
         browse(id);
       };
-      return h('div', { className: 'at-picker' },
-        h('form', { className: 'at-rail', onSubmit: event => event.preventDefault() },
-          h('fieldset', { disabled: busy },
-            h('legend', null, t('collection')),
-            choices.map(theme => h('label', { key: theme.id, className: 'at-chip' },
+      return h('form', { className: 'at-picker', onSubmit: event => event.preventDefault() },
+        h('fieldset', { disabled: busy },
+          h('legend', { className: 'at-sr' }, t('collection')),
+          choices.map(theme => {
+            const active = theme.id === applied;
+            const name = labelOf(theme.id, t);
+            return h('label', { key: theme.id, className: 'at-chip', title: name },
               h('input', { name: 'atelier-preview', type: 'radio', value: theme.id, checked: theme.id === draft,
+                'aria-label': active ? `${name} (${t('applied')})` : name,
                 onChange: () => browse(theme.id), onKeyDown: browseEdge }),
-              h('span', { className: 'at-chip-face' },
-                h('span', { className: 'at-swatch', 'aria-hidden': true, style: {
-                  '--sample-bg': theme[scheme].bg, '--sample-soft': theme[scheme].soft, '--sample-ink': theme[scheme].accent,
-                } }),
-                h('span', { className: 'at-chip-name' }, labelOf(theme.id, t)),
-                theme.id === applied ? h('span', { className: 'at-chip-check' }, h(CheckMark), h('span', { className: 'at-sr' }, t('applied'))) : null))))),
-        h('label', { className: 'at-select' }, t('collection'),
-          h('select', { value: draft, disabled: busy, onChange: event => browse(event.target.value) },
-            choices.map(theme => h('option', { key: theme.id, value: theme.id },
-              labelOf(theme.id, t) + (theme.id === applied ? ` (${t('applied')})` : ''))))));
+              h('span', { className: 'at-swatch' },
+                h(Print, { theme, scheme }),
+                active ? h('span', { className: 'at-check' }, h(Icon, { name: 'Check', size: 12, weight: 2.8 })) : null),
+              h('span', { className: 'at-chip-name' }, name));
+          })));
     }
 
-    function ModeGroup({ label, modes, value, choose, disabled, t }) {
+    const modeIcons = { follow: 'SunMoon', light: 'Sun', dark: 'Moon', system: 'Monitor' };
+    function ModeGroup({ label, modes, value, choose, disabled, t, compact }) {
       return h('div', { className: 'at-segment', role: 'group', 'aria-label': label },
         modes.map(mode => h('button', { key: mode, type: 'button', 'aria-pressed': value === mode,
-          disabled, onClick: () => choose(mode) }, t(mode))));
+          'aria-label': t(mode), title: t(mode), disabled, onClick: () => choose(mode) },
+        h(Icon, { name: modeIcons[mode], size: 15 }), compact ? null : t(mode))));
     }
 
     function Atelier({ t, useSettings, useTheme, useLegacyTheme, save, setMode, compatible }) {
@@ -118,56 +166,59 @@ window.__ModuleLoader__.load({
       const applied = choices.find(theme => theme.id === value.theme)?.id ?? 'native';
       const [draft, setDraft] = React.useState(null);
       const [previewMode, setPreviewMode] = React.useState('follow');
-      const [pending, setPending] = React.useState(false);
+      const [pending, setPending] = React.useState('');
       const [message, setMessage] = React.useState('');
       const scheme = current?.active?.colorScheme === 'dark' ? 'dark' : 'light';
       const previewScheme = previewMode === 'follow' ? scheme : previewMode;
       const theme = choices.find(choice => choice.id === (draft ?? applied)) ?? NATIVE;
       const ready = settings.status === 'ready';
-      const locked = pending || !ready || !settings.writable || !compatible;
+      const busy = Boolean(pending);
+      const locked = busy || !ready || !settings.writable || !compatible;
       const alreadyApplied = ready && theme.id === applied;
-      const run = async (operation, onAccepted) => {
+      const backLabel = t('back').replace('{name}', labelOf(applied, t));
+      const run = async (field, operation, onAccepted) => {
         if (locked) return;
-        setPending(true); setMessage('');
+        setPending(field); setMessage('');
         try {
           const accepted = await operation();
           if (accepted) onAccepted?.();
           setMessage(accepted ? 'saved' : 'saveError');
         } catch { setMessage('saveError'); }
-        finally { setPending(false); }
+        finally { setPending(''); }
       };
-      const browse = id => { setDraft(id); setMessage(''); };
-      const feedback = h('p', { className: 'at-status', role: message === 'saveError' ? 'alert' : 'status' },
-        pending ? t('saving') : message ? t(message) : '');
+      const browse = id => { setDraft(id === applied ? null : id); setMessage(''); };
+      const applyTheme = () => !alreadyApplied && run('theme', () => save('theme', theme.id), () => setDraft(null));
       return h('section', { className: 'at-page', 'aria-label': t('title') },
-        h('header', { className: 'at-head' }, h('h1', null, t('title'))),
+        h('header', { className: 'at-head' },
+          h('h1', null, t('title')),
+          h('div', { className: 'at-lighting' }, h('span', null, t('previewMode')),
+            h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode,
+              choose: setPreviewMode, compact: true, t }))),
         !compatible ? h('p', { className: 'at-note', role: 'alert' }, t('unsupported')) : null,
         !ready ? h('p', { className: 'at-note', role: 'status' }, t(settings.status === 'unavailable' ? 'unavailable' : 'loading')) : null,
         ready && !settings.writable ? h('p', { className: 'at-note' }, t('readOnly')) : null,
-        h('div', { className: 'at-gallery' },
-          h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy: pending, t }),
-          h('div', { className: 'at-proof' },
-            h('div', { className: 'at-proof-head' }, h('h2', null, labelOf(theme.id, t)),
-              h('div', { className: 'at-preview-controls' }, h('span', null, t('previewMode')),
-                h(ModeGroup, { label: t('previewMode'), modes: ['follow', 'light', 'dark'], value: previewMode, choose: setPreviewMode, t }))),
-            h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
-            h('div', { className: 'at-apply-row' },
-              h('p', { className: 'at-current' }, t('current'), ' ', h('b', null, ready ? labelOf(applied, t) : '—')),
-              h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
-                onClick: () => run(() => save('theme', theme.id), () => setDraft(null)) },
-              alreadyApplied ? h(CheckMark) : null, t(alreadyApplied ? 'applied' : 'apply'))))),
-        feedback,
-        h('section', { className: 'at-settings', 'aria-label': t('makeItYours') },
-          h('h2', null, t('makeItYours')),
+        h(ThemePreview, { theme, scheme: previewScheme, signature: value.signature !== false, t }),
+        h('div', { className: 'at-caption' },
+          h('h2', { 'aria-live': 'polite' }, labelOf(theme.id, t)),
+          ready && !alreadyApplied ? h('button', { type: 'button', className: 'at-back', title: backLabel,
+            'aria-label': backLabel, disabled: busy, onClick: () => browse(applied) }, h(Icon, { name: 'RotateCcw', size: 15 })) : null,
+          h('button', { type: 'button', className: 'at-apply', disabled: locked || alreadyApplied,
+            'data-applied': alreadyApplied, onClick: applyTheme },
+          alreadyApplied ? h(Icon, { name: 'Check', size: 15, weight: 2.2 }) : null,
+          t(pending === 'theme' ? 'saving' : alreadyApplied ? 'applied' : 'apply'))),
+        h(Picker, { draft: theme.id, applied: ready ? applied : null, scheme: previewScheme, browse, busy, t }),
+        message === 'saveError' ? h('p', { className: 'at-note', role: 'alert' }, t(message)) : null,
+        h('span', { role: 'status', className: 'at-sr' }, busy ? t('saving') : message === 'saved' ? t(message) : ''),
+        h('section', { className: 'at-settings', 'aria-label': t('makeItYours'), 'aria-busy': busy },
           h('div', { className: 'at-row' },
-            h('h3', null, t('appearance')),
+            h('h3', null, h(Icon, { name: 'Monitor' }), t('appearance')),
             h(ModeGroup, { label: t('appearance'), modes: ['light', 'dark', 'system'], value: current?.preference,
-              disabled: locked, choose: mode => run(() => setMode(mode)), t })),
+              disabled: locked, choose: mode => run('preference', () => setMode(mode)), t })),
           h('div', { className: 'at-row' },
-            h('div', null, h('h3', null, t('signature')), h('p', null, t('signatureDescription'))),
+            h('h3', null, h(Icon, { name: 'CaseSensitive', size: 18 }), t('signature')),
             h('button', { type: 'button', className: 'at-switch', role: 'switch', 'aria-label': t('signature'),
               'aria-checked': value.signature !== false, disabled: locked,
-              onClick: () => run(() => save('signature', value.signature === false)) }, h('span')))));
+              onClick: () => run('signature', () => save('signature', value.signature === false)) }, h('span')))));
     }
 
     return {

@@ -1,4 +1,6 @@
-import { readFile, writeFile, readdir, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import lucide from 'lucide';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { validateTheme, contrast } from '../src/tokens.mjs';
@@ -17,8 +19,17 @@ for (const theme of themes) for (const mode of ['light', 'dark']) {
 const locales = Object.fromEntries(await Promise.all(['zh', 'en'].map(async lang => [lang, JSON.parse(await read(`locale/${lang}.json`))])));
 const core = (await read('src/tokens.mjs')).replace(/^export /gm, '');
 const css = await read('src/style.css');
+// Embed only the icon geometry used here. Client plugins receive React from Harness.
+const iconNames = ['SwatchBook', 'Check', 'Monitor', 'Sun', 'Moon', 'SunMoon', 'PanelLeft',
+  'SquarePen', 'Folder', 'Plus', 'ArrowUp', 'RotateCcw', 'Terminal', 'CaseSensitive'];
+const icons = Object.fromEntries(iconNames.map(name => {
+  if (!Array.isArray(lucide[name])) throw new Error(`Missing Lucide icon ${name}`);
+  return [name, lucide[name]];
+}));
+const license = await readFile(createRequire(import.meta.url).resolve('lucide/LICENSE'), 'utf8');
 let client = await read('src/client.js');
 client = client.replace('/*__CATALOG__*/', () => `const themes = ${JSON.stringify(themes)};`)
+  .replace('/*__ICONS__*/', () => `/* Lucide icons\n${license.trim()}\n*/\n    const icons = ${JSON.stringify(icons)};`)
   .replace('/*__CORE__*/', () => core)
   .replace('/*__LOCALES__*/', () => `const dictionaries = ${JSON.stringify(locales)};`)
   .replace('/*__STYLES__*/', () => `const styles = ${JSON.stringify(css)};`);

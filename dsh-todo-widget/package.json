@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Floating daily to-do window for DeepSeek Harness: per-day lists, completion times, hide-to-bubble, and reminders for unfinished items.",
+  "description": "Daily to-dos for DeepSeek Harness with a sidebar page, progress below the composer, completion times and reminders.",
   "license": "MIT",
   "engines": {
     "node": ">=20",

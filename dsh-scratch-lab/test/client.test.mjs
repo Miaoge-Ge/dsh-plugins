@@ -162,12 +162,26 @@ test('createDemo creates, names, opens, and refreshes the Session', async () => 
   assert.equal(result.renamed, true);
   assert.equal(result.warning, '');
   assert.equal(harness.created.length, 1);
-  assert.equal(harness.created[0].workspaceId, 'w1');
+  // A sessionId could reuse a blank conversation; each demo needs a fresh one.
+  assert.deepEqual({ ...harness.created[0] }, { workspaceId: 'w1' });
   assert.equal(harness.renamed.length, 1);
   assert.equal(harness.renamed[0].sessionId, 's1');
   assert.equal(harness.renamed[0].title, 'Login page');
   assert.deepEqual(harness.opened, ['s1']);
   assert.equal(harness.refresh(), 1);
+});
+
+test('failed Workspace attachment does not rename or open the ungrouped Session', async () => {
+  const harness = createContext();
+  const failure = Object.assign(new Error('attachment failed'), {
+    rpcError: { code: 'session/workspace-attach-failed', details: { sessionId: 's2', workspaceId: 'w1' } },
+  });
+  harness.ctx.sessions.create = async () => { throw failure; };
+  loadClient().apply(harness.ctx);
+  const actions = harness.registered.find(row => row.name === 'main').inject();
+  await assert.rejects(actions.createDemo({ name: 'Demo', workspaceId: 'w1' }), failure);
+  assert.deepEqual(harness.renamed, []);
+  assert.deepEqual(harness.opened, []);
 });
 
 test('an empty name uses the timestamp fallback', async () => {

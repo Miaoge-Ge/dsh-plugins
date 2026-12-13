@@ -263,6 +263,31 @@ test('a failed action reports the reason', async () => {
   assert.ok(app.texts().some(text => text.includes('503')), 'the failure reason stays visible');
 });
 
+test('opening the page during the host startup check recovers without running a second check', async () => {
+  const { instance, ctx, registrations, setForm, t, react, sandbox } = await setup();
+  setForm(makeForm({}));
+  instance.apply(ctx);
+  const component = registrations.find(entry => entry.options.name === 'settings.section').component;
+  const timers = new Set();
+  sandbox.setInterval = callback => { timers.add(callback); return callback; };
+  sandbox.clearInterval = callback => timers.delete(callback);
+  let reads = 0;
+  const app = await mount(component, t, react, sandbox, {
+    fetch: async path => {
+      assert.equal(path, 'api/dsh-version-updater/state');
+      return Response.json(++reads === 1 ? { status: 'checking' } : { ...baseState, current: '0.3.0-alpha.1' });
+    },
+  });
+  assert.ok(timers.size > 0);
+  timers.values().next().value();
+  await flush();
+  app.draw();
+  assert.ok(app.texts().includes('0.3.0-alpha.1'));
+  assert.equal(reads, 2);
+  react.__cleanup();
+  assert.equal(timers.size, 0);
+});
+
 test('settings controls write through the settings form, never the request channel', async () => {
   const { instance, ctx, registrations, setForm, t, react, sandbox } = await setup();
   setForm(makeForm({}));

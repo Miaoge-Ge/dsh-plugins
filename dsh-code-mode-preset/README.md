@@ -17,8 +17,8 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-code-mode-preset"
 - **持久终端**：`terminal_open`、`terminal_send`、`terminal_read`、`terminal_signal`、`terminal_close`、`terminal_list`，Windows 使用 pwsh、POSIX 使用 bash，适合 REPL、交互式调试器和后台 dev server；收尾时关闭自己开的会话。
 - **先读后写保护**：`edit` 需要本会话先读过，`write` 不能覆盖没读过的文件，基于过期读取的写入会被拒绝（`FS_NOT_OBSERVED` / `FS_STALE_VERSION`），而不是覆盖别人刚改的内容。保护覆盖 `read`、`write`、`edit` 三个文件系统工具；本预设不挂载删除工具。
 - **计划模式**：仍然挂载但默认关闭，需要时可以切换。
-- **技能**：沿用 rc.5 标准预设，从 Harness 自带的 `@deepseek-ai/dsh-agent-preset/skills` 加载 `dsh-doc` 等内置技能。`skill-filesystem` 也会发现项目 `.dsh/skills`、`.agents/skills` 以及用户 `~/.dsh/skills`、`~/.agents/skills`。
-- **标准工具**：提供 Cordis 接口检查、文档渲染、转换和重算。alpha.3 通过 `tool-document` 注册 `document_*`，旧宿主通过 `tool-office` 注册 `office_*`。Code 模式保留 `edit`、`write` 的先读后写流程，显式关闭 `apply_patch`。网页搜索沿用 Host 的提供方设置。
+- **技能**：从 Harness 自带的 `@deepseek-ai/dsh-agent-preset/skills` 加载内置技能，0.3.0-alpha.1 提供 `dsh-doc` 和 `dsh-upgrade-plugin`。`skill-filesystem` 也会发现项目 `.dsh/skills`、`.agents/skills` 以及用户 `~/.dsh/skills`、`~/.agents/skills`。
+- **标准工具**：提供 Cordis 接口检查、文档渲染、转换和重算。0.2.3-alpha.3 和 0.3.0-alpha.1 使用 `tool-document`，在 0.3.0-alpha.1 加载 `office` 技能后即可使用 `document_*`，旧宿主通过 `tool-office` 注册 `office_*`。Code 模式保留 `edit`、`write` 的先读后写流程，显式关闭 `apply_patch`。网页搜索沿用 Host 的提供方设置。
 
 ## 先读后写保护的作用范围
 
@@ -35,7 +35,7 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-code-mode-preset"
 
 ## 依赖
 
-需要 DeepSeek Harness 0.2.2-rc.2 或更高版本。已用 0.2.2-rc.5 和 0.2.3-alpha.3 两个 Windows Desktop 发布包的 Cordis 求值器检查所有启用的工具行、文档工具选择和内置技能路径。Git 工作树需要本机 `git`，持久终端在 Windows 需要 pwsh，在 POSIX 需要 bash。
+需要 DeepSeek Harness 0.2.2-rc.2 或更高版本。已用 0.2.2-rc.5、0.2.3-alpha.3 和 0.3.0-alpha.1 的 Windows Desktop 发布包核对 Cordis 表达式、启用的工具行、文档工具选择和内置技能路径。0.3.0-alpha.1 的 `/goal` 和 `/compact` 仍由标准预设中的命令插件提供，工作目录上下文由宿主基础包加载。Git 工作树需要本机 `git`，持久终端在 Windows 需要 pwsh，在 POSIX 需要 bash。
 
 ## 开发
 

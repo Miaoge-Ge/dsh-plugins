@@ -1,6 +1,6 @@
 # DSH 插件 · DeepSeek Harness Plugins
 
-DeepSeek Harness 的六个插件，一个仓库统一维护。用量计费为 **0.2.0**，主题工坊为 **0.1.0**，Code 模式为 **0.0.6**，每日待办为 **0.0.1**，试验区为 **0.0.3**，DSH 版本为 **0.1.1**。
+DeepSeek Harness 的六个本地插件。已在 Windows Desktop **0.3.0-rc.1** 上确认六项均已加载。各插件独立发布，版本与兼容性变更见[更新记录](./CHANGELOG.md)。
 
 | 插件 | 目录 | 功能 |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ DeepSeek Harness 的六个插件，一个仓库统一维护。用量计费为 **
 
 ## 安装
 
-需要 Node.js 20+、npm，以及已安装的 DeepSeek Harness。当前适配目标是 Windows Desktop **0.2.3-alpha.3**。查最新预发布版请看 [GitHub Releases](https://github.com/deepseek-ai/deepseek-harness/releases) 和 [npm 版本标签](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)。桌面的 [stable](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml) 和 [nightly](https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml) 清单只反映对应渠道向该客户端投递的版本。
+需要 Node.js 20+、npm，以及已安装的 DeepSeek Harness。查最新预发布版请看 [GitHub Releases](https://github.com/deepseek-ai/deepseek-harness/releases) 和 [npm 版本标签](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)。桌面安装包以对应渠道清单为准：[正式版](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)、[开发版](https://download.deepseek.com/dsh-desk/feeds/win-x64/develop.yml)、[每日构建](https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml)。
 
 ```powershell
 git clone https://github.com/Miaoge-Ge/dsh-plugins.git
@@ -40,11 +40,14 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-todo-widget"
 ```powershell
 npm.cmd run build         # 构建五个客户端插件
 npm.cmd test              # 运行计量、余额、主题、待办、试验区与版本更新测试
-npm.cmd run check         # 元数据/YAML 校验、构建、语法检查与测试
+npm.cmd run check         # DSH 版本范围、锁文件、YAML、构建、语法检查与测试
+node scripts/validate.mjs 0.3.0-rc.1  # 单独检查目标版本是否在六个插件的声明范围内
 npm.cmd run pack:plugins  # 在 dist/ 生成六个插件包
 ```
 
-`client.js`、`catalog.js` 是构建产物，修改对应 `src/` 后重新构建。修改后需重新加载 Harness。仓库的 `private: true` 仅防止误发布到 npm；GitHub 仓库是公开的。
+`check` 默认校验 `0.2.3-alpha.3`、`0.3.0-alpha.1` 和 `0.3.0-rc.1` 的版本准入。该检查与 DSH 一样将预发布版本纳入比较，不能代替在对应宿主上实际加载插件。
+
+`client.js`、`catalog.js` 是构建产物，修改对应 `src/` 后重新构建。已链接的插件可以通过插件管理器重新加载；需要重启时按管理器提示操作。仓库的 `private: true` 仅防止误发布到 npm；GitHub 仓库是公开的。
 
 ## 可选技能（Agent Skills）
 
@@ -85,12 +88,12 @@ POSIX 使用 `./scripts/install-skills.sh [--project] [--force]`。默认跳过�
 
 ```text
 dsh-plugins/
-├── dsh-session-cost/       # 用量计费 0.2.0
-├── dsh-theme-atelier/      # 主题工坊 0.1.0
-├── dsh-code-mode-preset/   # Code 模式 0.0.6
-├── dsh-todo-widget/        # 每日待办 0.0.1
-├── dsh-scratch-lab/        # 试验区 0.0.3
-├── dsh-version-updater/    # DSH 版本 0.1.1
+├── dsh-session-cost/       # 用量计费
+├── dsh-theme-atelier/      # 主题工坊
+├── dsh-code-mode-preset/   # Code 模式
+├── dsh-todo-widget/        # 每日待办
+├── dsh-scratch-lab/        # 试验区
+├── dsh-version-updater/    # DSH 版本
 ├── skills/                 # 可选 Agent Skills（非插件）
 ├── scripts/                # 插件与技能的安装、校验与打包
 ├── package.json

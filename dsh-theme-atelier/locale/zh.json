@@ -1,21 +1,20 @@
 {
   "meta": {
-    "title": "主题工坊 · Atelier",
-    "description": "预览十套明暗主题与 DSH 原生外观，选好后应用到工作区。"
+    "title": "主题工坊",
+    "description": "在同一工作区预览原生外观和十套主题的明暗配色，选好后再应用。"
   },
   "ui": {
     "title": "主题工坊",
-    "current": "当前主题",
+    "back": "返回当前主题：{name}",
     "native": "DSH 原生",
-    "collection": "选择主题预览",
-    "preview": "对话样张",
-    "previewMode": "样张明暗",
+    "collection": "主题色样",
+    "preview": "工作区预览",
+    "previewMode": "预览",
     "follow": "随应用",
-    "apply": "应用此主题",
-    "makeItYours": "全局外观",
-    "appearance": "DSH 明暗模式",
-    "signature": "主题设计细节",
-    "signatureDescription": "标题字体、圆角和阴影",
+    "apply": "应用主题",
+    "makeItYours": "全局设置",
+    "appearance": "应用外观",
+    "signature": "标题字体、圆角与阴影",
     "light": "浅色",
     "dark": "深色",
     "system": "跟随系统",
@@ -27,9 +26,12 @@
     "unavailable": "主题设置暂时不可用，请重新打开 Harness。",
     "readOnly": "设置为只读，仍可预览所有主题。",
     "unsupported": "此版本缺少主题图层接口，请升级 DeepSeek Harness 后应用。",
-    "previewChat": "工作区对话",
-    "previewPrompt": "这个主题怎么写进配置？",
-    "previewAnswer": "主题配置",
-    "previewInput": "继续对话…"
+    "previewProject": "工作区",
+    "previewSession": "启动项目",
+    "previewOther": "调整布局",
+    "previewNotes": "整理文档",
+    "previewPrompt": "怎么运行这个项目？",
+    "previewAnswer": "本地启动",
+    "previewInput": "继续对话"
   }
 }

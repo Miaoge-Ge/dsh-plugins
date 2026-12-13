@@ -1,6 +1,8 @@
 // Shared balance helpers. `scripts/build.mjs` inlines this file into client.js,
 // so keep it free of Node-only APIs: the browser only needs normalizeBalance.
-//
+// Match dsh-deepseek-account's decimal grammar, including zero amounts like 0E-16.
+const ACCOUNT_DECIMAL = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+
 // Use the authenticated account Remote shared by Desktop and Web. Never expose
 // a separate HTTP route or read API credentials inside this plugin.
 export function normalizeBalance(result) {
@@ -14,7 +16,7 @@ export function normalizeBalance(result) {
   for (const currency of currencies) {
     if (!['CNY','USD'].includes(currency)) continue;
     const sum=list=>list.filter(w=>w.currency===currency).reduce((n,w)=>{
-      if (typeof w.balance!=='string' || !/^-?\d+(\.\d+)?$/.test(w.balance)) return NaN;
+      if (typeof w.balance!=='string' || !ACCOUNT_DECIMAL.test(w.balance)) return NaN;
       return n+Number(w.balance);
     },0);
     const topped=sum(wallets),granted=sum(bonuses);

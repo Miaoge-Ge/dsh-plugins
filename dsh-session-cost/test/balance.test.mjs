@@ -8,6 +8,14 @@ test('account wallets keep currencies separate and include bonuses',()=>{
   assert.equal(result.infos.find(i=>i.currency==='CNY').totalBalance,'15');
   assert.equal(result.infos.find(i=>i.currency==='USD').totalBalance,'3');
 });
+test('Harness account wallets accept Platform decimal strings without treating malformed amounts as zero',()=>{
+  const wallet=balance=>({currency:'CNY',balance});
+  const read=balance=>normalizeBalance({ok:true,value:{status:'ready',value:[wallet('5.'),wallet('-.5')],bonusWallets:[wallet('0E-16'),wallet(balance)]}});
+  assert.deepEqual(read('1.25e+2').infos,[{currency:'CNY',totalBalance:'129.5',grantedBalance:'125',toppedUpBalance:'4.5'}]);
+  for(const invalid of ['', ' ', '.', '1e', '0x10', '1e999', 'Infinity', 'NaN', 0, null]) {
+    assert.deepEqual(read(invalid),{ok:false,reason:'payload'});
+  }
+});
 test('signed out, rejected and malformed balances are not displayed as zero',()=>{
   assert.equal(normalizeBalance({ok:true,value:null}).reason,'unconfigured');
   assert.equal(normalizeBalance({ok:false}).ok,false);

@@ -66,9 +66,11 @@
     "note.npm-rate-limited": "The npm version list was rate limited; the latest version is decided from GitHub Releases and the desktop feeds instead.",
     "note.npm-unavailable": "The npm version list was unreachable; the latest version is decided from GitHub Releases and the desktop feeds instead.",
     "note.stable-feed-unavailable": "The stable channel manifest is temporarily unavailable.",
-    "note.nightly-feed-unavailable": "The development channel manifest is temporarily unavailable.",
+    "note.develop-feed-unavailable": "The development channel manifest is temporarily unavailable.",
+    "note.nightly-feed-unavailable": "The nightly channel manifest is temporarily unavailable.",
     "note.stable-feed-invalid": "The stable channel manifest could not be parsed.",
-    "note.nightly-feed-invalid": "The development channel manifest could not be parsed.",
+    "note.develop-feed-invalid": "The development channel manifest could not be parsed.",
+    "note.nightly-feed-invalid": "The nightly channel manifest could not be parsed.",
     "note.prerelease-only": "Only prerelease versions are published; enable Include prereleases to update.",
     "note.installer-missing": "No official Windows installer exists for this version yet; it will become downloadable once the desktop channel catches up."
   }

@@ -201,13 +201,15 @@ export function parseGitHubReleases(json) {
 
 function mergeCandidate(existing, next) {
   if (existing === undefined) return next;
+  // Stable and develop can publish different binaries for the same version.
+  const installer = existing.installerUrl ? existing : next;
   return {
     ...existing,
     ...next,
     releaseUrl: existing.releaseUrl ?? next.releaseUrl ?? null,
     publishedAt: existing.publishedAt ?? next.publishedAt ?? null,
-    installerUrl: existing.installerUrl ?? next.installerUrl ?? null,
-    expectedSize: existing.expectedSize ?? next.expectedSize ?? null,
+    installerUrl: installer.installerUrl ?? null,
+    expectedSize: installer.installerUrl ? installer.expectedSize ?? null : null,
   };
 }
 
@@ -347,10 +349,10 @@ const NOTE_TEXT = {
   'npm-unavailable': 'npm 版本列表不可访问',
   'stable-feed-unavailable': '稳定渠道清单暂时不可用',
   'develop-feed-unavailable': '开发版渠道清单暂时不可用',
-  'nightly-feed-unavailable': '开发渠道清单暂时不可用',
+  'nightly-feed-unavailable': '每日构建渠道清单暂时不可用',
   'stable-feed-invalid': '稳定渠道清单格式无法识别',
   'develop-feed-invalid': '开发版渠道清单格式无法识别',
-  'nightly-feed-invalid': '开发渠道清单格式无法识别',
+  'nightly-feed-invalid': '每日构建渠道清单格式无法识别',
   'installer-missing': '该版本还没有官方 Windows 安装包，桌面渠道更新后可下载',
 };
 

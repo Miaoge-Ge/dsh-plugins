@@ -66,9 +66,11 @@
     "note.npm-rate-limited": "npm 版本列表查询被限流，最新版本改用 GitHub Releases 与桌面渠道清单判断。",
     "note.npm-unavailable": "npm 版本列表暂时不可访问，最新版本改用 GitHub Releases 与桌面渠道清单判断。",
     "note.stable-feed-unavailable": "稳定渠道清单暂时不可用。",
-    "note.nightly-feed-unavailable": "开发渠道清单暂时不可用。",
+    "note.develop-feed-unavailable": "开发版渠道清单暂时不可用。",
+    "note.nightly-feed-unavailable": "每日构建渠道清单暂时不可用。",
     "note.stable-feed-invalid": "稳定渠道清单格式无法识别。",
-    "note.nightly-feed-invalid": "开发渠道清单格式无法识别。",
+    "note.develop-feed-invalid": "开发版渠道清单格式无法识别。",
+    "note.nightly-feed-invalid": "每日构建渠道清单格式无法识别。",
     "note.prerelease-only": "官方只发布了预发布版本；如需更新，请在“包含预发布”中开启。",
     "note.installer-missing": "该版本还没有官方 Windows 安装包；桌面渠道更新后会重新检测到可下载版本。"
   }

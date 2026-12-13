@@ -236,10 +236,8 @@ export function createUpdater(options = {}) {
     return publish({ installerAvailable: available, notes });
   }
 
-  /** Package version and desktop channel manifests: the fast path a page check waits for. */
-  async function fetchPrimary(signal) {
-    const [npm, stable, develop, nightly] = await Promise.all([
-      bounded(readJson(fetchImpl, NPM_PACKAGE_URL, { signal })),
+  async function fetchFeeds(signal) {
+    const [stable, develop, nightly] = await Promise.all([
       bounded(readText(fetchImpl, feedUrl('stable'), { signal })),
       bounded(readText(fetchImpl, feedUrl('develop'), { signal })),
       bounded(readText(fetchImpl, feedUrl('nightly'), { signal })),
@@ -258,7 +256,25 @@ export function createUpdater(options = {}) {
       }
       feeds[channel] = parsed;
     }
-    return { npm, feeds, notes };
+    return { feeds, notes };
+  }
+
+  async function fetchPrimary(signal) {
+    const [npm, desktop] = await Promise.all([
+      bounded(readJson(fetchImpl, NPM_PACKAGE_URL, { signal })),
+      fetchFeeds(signal),
+    ]);
+    return { npm, ...desktop };
+  }
+
+  // The install tool may request a version before the first automatic check.
+  async function installerFor(target, signal) {
+    if (state.latest === target && state.targetInstallerUrl) {
+      return { url: state.targetInstallerUrl, expectedSize: state.targetSize };
+    }
+    const { feeds } = await fetchFeeds(signal);
+    const feed = Object.values(feeds).find(entry => entry.version === target && entry.url);
+    return { url: feed?.url ?? installerUrl(target), expectedSize: feed?.size ?? null };
   }
 
   /** Optional release metadata; failure only removes the release link enrichment. */
@@ -442,21 +458,17 @@ export function createUpdater(options = {}) {
         installer: null,
       });
     }
-    if (typeof current === 'string' && compareVersions(target, current) <= 0 && !state.updateAvailable) {
+    if (typeof current === 'string' && compareVersions(target, current) <= 0) {
       return publish({
         status: 'error',
         requestId,
         current,
-        latest: target,
-        updateAvailable: false,
         error: { code: 'no-update', message: `当前版本 ${current} 已是该版本或更新，无需安装` },
         installer: null,
       });
     }
-    const url = state.latest === target && typeof state.targetInstallerUrl === 'string'
-      ? state.targetInstallerUrl
-      : installerUrl(target);
-    const expectedSize = state.latest === target ? state.targetSize : null;
+    const { url, expectedSize } = await installerFor(target, signal);
+    const selected = { latest: target, targetInstallerUrl: url, targetSize: expectedSize };
     // A fresh prerelease can exist on npm/GitHub before the official host
     // publishes its Windows installer; fail with that reason instead of a
     // confusing HTTP 404 page later.
@@ -466,7 +478,7 @@ export function createUpdater(options = {}) {
         status: 'error',
         requestId,
         current,
-        latest: target,
+        ...selected,
         updateAvailable: typeof current === 'string' ? compareVersions(target, current) > 0 : true,
         installerAvailable: false,
         installer: null,
@@ -476,7 +488,7 @@ export function createUpdater(options = {}) {
         },
       });
     }
-    publish({ status: 'downloading', requestId, current, latest: target, error: null });
+    publish({ status: 'downloading', requestId, current, ...selected, error: null });
     let filePath;
     try {
       filePath = await download({

@@ -127,15 +127,15 @@ window.__ModuleLoader__.load({
       }, []);
 
       const hostBusy = busyStatuses.has(state.status);
-      // Only a running installer needs progress polling: a check request already
-      // resolves with its final state, so the page must not tick for it.
-      const working = pending === 'install' || state.status === 'downloading' || state.status === 'verifying';
+      // A check already in progress when this page opens has no local promise.
+      const working = pending === 'install' || hostBusy;
       React.useEffect(() => {
         if (!working) return undefined;
+        let active = true;
         const timer = setInterval(() => {
-          request(`${BASE}/state`).then(setState).catch(() => {});
+          request(`${BASE}/state`).then(next => { if (active) setState(next); }).catch(() => {});
         }, 800);
-        return () => clearInterval(timer);
+        return () => { active = false; clearInterval(timer); };
       }, [working, request]);
 
       const writable = snapshot?.writable !== false;

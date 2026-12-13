@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-theme-atelier",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Theme atelier for DeepSeek Harness — ten original theme palettes, plus the DSH original theme, with native settings and reversible token layers.",
   "private": true,
   "type": "module",
@@ -36,6 +36,9 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "devDependencies": {
+    "lucide": "1.91.0"
   },
   "dsh": {
     "bundle": {

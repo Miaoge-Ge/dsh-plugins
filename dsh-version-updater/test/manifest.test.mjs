@@ -10,10 +10,10 @@ const read = path => readFile(new URL(path, root), 'utf8');
 test('the manifest declares the bundle, client half and compatible engines', async () => {
   const manifest = JSON.parse(await read('package.json'));
   assert.equal(manifest.name, '@local/dsh-version-updater');
-  assert.equal(manifest.version, '0.1.7');
+  assert.equal(manifest.version, '0.1.8');
   assert.equal(manifest.private, true);
   assert.equal(manifest.type, 'module');
-  assert.equal(manifest.engines.dsh, '^0.2.3-alpha.3');
+  assert.equal(manifest.engines.dsh, '^0.2.3-alpha.3 || ^0.3.0-alpha.1');
   assert.equal(manifest.engines.node, '>=20');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(manifest.dsh.client.platform, 'web');
@@ -62,6 +62,11 @@ test('both locales carry the display metadata and resolve to their detail docume
     assert.equal(typeof locale.ui.check, 'string');
     assert.equal(typeof locale.ui['error.network'], 'string');
     assert.equal(typeof locale.ui['note.github-rate-limited'], 'string');
+    for (const reason of ['unavailable', 'invalid']) {
+      const messages = ['stable', 'develop', 'nightly'].map(channel => locale.ui[`note.${channel}-feed-${reason}`]);
+      assert.ok(messages.every(message => typeof message === 'string' && message.length > 0));
+      assert.equal(new Set(messages).size, 3);
+    }
     const detail = locale.meta.detail;
     assert.match(detail, /^docs\/DETAIL(\.zh)?\.md$/);
     const document = await read(detail);

@@ -1,6 +1,6 @@
 # 主题工坊 · Atelier
 
-DSH 原生位于首位，随后是十套各有浅色与深色版本的主题。可以先在同一张对话样张上比较正文、代码、侧栏和强调色，再应用到整个工作区。
+DSH 原生和十套明暗主题。点选色样，在同一张工作区样张里比较侧栏、标题、代码块与输入框，满意后再应用。
 
 | 主题 | 配色方向 | 说明 |
 | --- | --- | --- |
@@ -18,14 +18,14 @@ DSH 原生位于首位，随后是十套各有浅色与深色版本的主题。�
 
 ## 外观
 
-设置页用一张对话样张展示候选主题的文字、代码块、输入框与强调色。宽屏用侧边色签浏览，窄屏通过样张上方的下拉框选择。DSH 原生始终排第一，其余主题保持目录顺序。勾标表示当前已应用的主题。
+每套主题的色样与预览背景共用一幅由调色板生成的图案。弹窗变窄时色样自动换行，原生主题始终排第一。描边代表正在预览的主题，勾选代表实际使用中的主题。图案仅用于工坊选色，不会替换工作区背景。
 
 ## 使用
 
-打开 **账号菜单 → 设置 → 主题工坊**。选择色签即可预览，键盘方向键切换主题，Home / End 跳到首尾。用「样张明暗」比较浅色与深色，选好后按「应用此主题」。选择并应用 DSH 原生会恢复内置外观。浏览时可随时查看样张下方的当前主题名。
+打开 **账号菜单 → 设置 → 主题工坊**。点击色样或按方向键试色，Home / End 跳到首尾。预览区右上角可以切换随应用、浅色或深色。点击「应用主题」保存，点击旁边的回转箭头取消试色。选择并应用「DSH 原生」可恢复内置外观。
 
-- **DSH 明暗模式**：更改整个应用的 `ui-theme` 设置，与通用设置保持同步。「样张明暗」设为「随应用」时，样张也跟随切换。
-- **设计细节**：开启主题圆角与部分主题的 Markdown 标题衬线字体。关闭后只应用配色。
+- **应用外观**：更改整个应用的 `ui-theme` 设置，与通用设置保持同步。预览设为「随应用」时，样张也跟随切换。
+- **标题字体、圆角与阴影**：开启主题细节和部分主题的 Markdown 标题衬线字体。关闭后只应用配色。
 - 设置由 Harness Host 保存，刷新和重启后恢复；拒绝写入时界面显示失败，不虚报保存成功。
 - 代码字体、用户字体、字号、状态色、diff 色与语法高亮沿用原生设计系统。
 
@@ -34,7 +34,7 @@ DSH 原生位于首位，随后是十套各有浅色与深色版本的主题。�
 已构建的压缩包可在 Harness 插件管理中按本地包安装，也可以使用官方 CLI：
 
 ```powershell
-dsh plugin --profile desktop add "C:\path\local-dsh-theme-atelier-0.1.0.tgz"
+dsh plugin --profile desktop add "C:\path\local-dsh-theme-atelier-0.2.0.tgz"
 ```
 
 Web 版把 `desktop` 换成 `web`。若使用源码目录链接安装：
@@ -52,7 +52,7 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-theme-atelier"
 
 ## 新增主题
 
-1. 复制 `themes/01-obsidian.json`，改成新的文件名、唯一 `id` 与中英文名称。文件名决定目录顺序，名称显示在选择器和样张上方。
+1. 复制 `themes/01-obsidian.json`，改成新的文件名、唯一 `id` 与中英文名称。文件名决定目录顺序，名称显示在色样与预览下方。
 2. 修改 `light` / `dark` 两组颜色。每组只需 11 个六位十六进制颜色：`bg`、`sidebar`、`surface`、`raised`、`text`、`muted`、`accent`、`onAccent`、`line`、`soft`、`code`。
 3. `radii` 的六个整数依次对应 xs、sm、md、lg、xl、panel 圆角，范围 0–40。
 4. `design` 选择 `minimal`、`editorial`、`glass`、`organic`、`geometric`、`terminal`、`botanical`、`studio`、`soft`、`classic`；`editorial`、`organic`、`botanical` 与 `classic` 会为 Markdown 一至三级标题启用衬线字体。
@@ -73,18 +73,18 @@ dsh plugin --profile desktop add "C:\path\dsh-plugins\dsh-theme-atelier"
 - `src/tokens.mjs`：纯函数令牌编译、派生色、验证与生命周期逻辑。
 - `src/client.js`：React 设置页，走原生 `settings.section` 扩展点。
 - `src/style.css`：仅作用于 `at-` 前缀的插件组件。
-- `scripts/build.mjs`：零构建依赖，将主题、字典、CSS 编译到原生 ModuleLoader 格式。
+- `scripts/build.mjs`：将主题、字典、CSS 和选用的 Lucide 图标编译到原生 ModuleLoader 格式。Lucide 仅为开发依赖，图标许可随客户端一起分发。
 - `index.js`：Host 的 volatile 设置 schema。
 - `test/*.test.mjs`：对比度、数据校验、恢复、图层隔离与资源检查。
 
 依赖公开的 `theme.overrideTokens`、`configForms`、`slots`、`locale` 服务。React 使用 Harness 已有实例，无 CDN、外部字体、图像请求或重复 React。主题按语义令牌覆盖，不查找宿主内部类名，不修改原生安装文件。弹层保留不透明底色作为兼容策略；“通透”风格不依赖模糊滤镜。
 
-强调色的悬停、选中底色、代码块标题栏与侧栏选中态由 `src/tokens.mjs` 从主题的强调色派生，主题文件本身仍只保存 11 个基础颜色。DSH 0.2.2-rc.2 新增的卡片、悬停卡、通知动作、上传轨道与侧栏玻璃/渐变表面也纳入覆盖；已将全部主题生成的 131 个覆盖键与 alpha.3 交付样式表中的 453 个 `--dsw-*` 属性逐项比对，均有对应定义。图表、JSON 树与成败状态色仍有意沿用宿主原生值。
+强调色的悬停、选中底色、代码块标题栏与侧栏选中态由 `src/tokens.mjs` 从主题的强调色派生，主题文件本身仍只保存 11 个基础颜色。DSH 0.2.2-rc.2 新增的卡片、悬停卡、通知动作、上传轨道与侧栏玻璃/渐变表面也纳入覆盖。十套主题生成的 131 个覆盖键在 DSH `0.3.0-alpha.1` 随附的主题样式表中均有定义。图表、JSON 树与成败状态色仍有意沿用宿主原生值。
 
-适配目标为 **DeepSeek Harness 0.2.3-alpha.3**，兼容下限为 0.2.2-rc.2。设置页优先使用宿主标准 `useTheme(selector)` 读取有效明暗和用户偏好，旧版使用 `theme/change` 订阅。主题图层沿用 `overrideTokens`。第三方主题在插件启动后应用，首屏可能短暂显示原生配色。
+已在 **DeepSeek Harness 0.3.0-alpha.1** 核对 `settings.section` 和 `settings.section.icon` 的注册，兼容下限仍为 0.2.2-rc.2。设置页优先使用宿主标准 `useTheme(selector)` 读取有效明暗和用户偏好，旧版使用 `theme/change` 订阅。主题图层沿用 `overrideTokens`。第三方主题在插件启动后应用，首屏可能短暂显示原生配色。
 
 ## 验证
 
 `npm.cmd run check` 会构建十套主题、检查 20 套配色在六种背景上的文字对比度与强调按钮文字对比度，并运行主题、预览选用、标准钩子、生命周期与资源测试。测试另确认派生悬停色与强调色可区分、边框为六位十六进制、rc.2 起引入的表面令牌在生成的主题中仍然齐全，以及衬线标题令牌重写了 Markdown 标题实际使用的 `font` 简写。
 
-设置页的视觉与交互仍建议在真实页面中复核：切换明暗、应用每套主题、刷新后恢复、恢复原生、窄屏单列。当前仓库的自动化测试不包含浏览器截图，视觉结论以运行中的 Harness 页面为准。
+设置页的视觉与交互仍建议在真实页面中复核：预览明暗、撤回试色、应用并恢复原生、确认窄屏色样自动换行。当前仓库的自动化测试不包含浏览器截图，视觉结论以运行中的 Harness 页面为准。

@@ -11,13 +11,14 @@ const document = parseDocument(source, {
 });
 const patch = document.toJS();
 
-/** Rows the patch inserts into the profile, groups flattened depth-first. */
+/** Rows the patch inserts into the profile, including the preset's child groups. */
 function insertedRows() {
   const rows = [];
   const walk = (list) => {
     for (const row of list) {
       rows.push(row);
       if (row.group === true) walk(row.config);
+      if (row.name === '@deepseek-ai/dsh-agent-preset') walk(row.config.plugins);
     }
   };
   for (const entry of patch) if (Array.isArray(entry.insert)) walk(entry.insert);
@@ -99,6 +100,14 @@ test('the standard catalog survives the preset', () => {
   assert.equal(byId.get('tool-fs').config.applyPatch, false);
   for (const group of ['planning', 'compaction', 'delegation']) {
     assert.equal(byId.get(group)?.group, true, `${group} group must stay mounted`);
+  }
+});
+
+test('the standard commands and their tools still use the shipped plugin names', () => {
+  const compact = byId.get('compaction').config.find(row => row.id === 'command-compact');
+  assert.equal(compact?.name, '@deepseek-ai/dsh-command-compact');
+  for (const id of ['command-goal', 'tool-goal', 'tool-skill']) {
+    assert.equal(byId.get(id).name, `@deepseek-ai/dsh-${id}`);
   }
 });
 
